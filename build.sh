@@ -10,6 +10,13 @@ export ANDROID_HOME=~/workspace/toolchain/android-sdk
 export GRADLE_USER_HOME=~/workspace/toolchain/.gradle
 export GRADLE_OPTS="-Xmx1400m"
 VER=$(grep -o 'versionName = "[^"]*"' app/build.gradle.kts | head -1 | cut -d'"' -f2)
+# Binary art assets are committed base64-encoded (art/base64/) so the repo
+# stays text-only; decode any that are missing (fresh checkout).
+for b in art/base64/*.b64; do
+  [ -e "$b" ] || continue
+  rel=$(basename "$b" .b64 | sed 's|__|/|g')
+  if [ ! -f "$rel" ]; then mkdir -p "$(dirname "$rel")"; base64 -d "$b" > "$rel"; echo "decoded $rel"; fi
+done
 ~/workspace/toolchain/gradle-8.9/bin/gradle --no-daemon --offline --max-workers=1 -Dkotlin.compiler.execution.strategy=in-process :app:assembleRelease :wear:assembleRelease
 cp app/build/outputs/apk/release/app-release.apk ~/workspace/your_files/v${VER}carremote.apk
 cp wear/build/outputs/apk/release/wear-release.apk ~/workspace/your_files/v${VER}carremote-wear.apk

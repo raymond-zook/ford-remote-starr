@@ -12,6 +12,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.IBinder
@@ -90,6 +94,36 @@ object CommandEvents {
 }
 
 object Shortcuts {
+    private val iconCache = mutableMapOf<Boolean, Icon>()
+
+    /** Sketch art composed on dark bronze-ring disc; vector fallback. */
+    private fun shortcutIcon(ctx: Context, mustang: Boolean): Icon =
+        iconCache.getOrPut(mustang) {
+            val art = CarArt.bitmap(ctx, mustang)
+            if (art == null) {
+                Icon.createWithResource(ctx, CarArt.vectorRes(mustang))
+            } else {
+                val s = 256
+                val out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+                val c = Canvas(out)
+                val p = Paint(Paint.ANTI_ALIAS_FLAG)
+                p.color = 0xFF14161A.toInt()
+                c.drawCircle(s / 2f, s / 2f, s / 2f, p)
+                p.style = Paint.Style.STROKE; p.strokeWidth = 5f
+                p.color = 0xFFC98A4C.toInt()
+                c.drawCircle(s / 2f, s / 2f, s / 2f - 5f, p)
+                val w = s * 0.88f
+                val h = w * art.height / art.width
+                p.style = Paint.Style.FILL
+                p.isFilterBitmap = true
+                c.drawBitmap(
+                    art, null,
+                    RectF((s - w) / 2, (s - h) / 2, (s + w) / 2, (s + h) / 2), p
+                )
+                Icon.createWithBitmap(out)
+            }
+        }
+
     /**
      * Capability-gated dynamic shortcuts (Android cap: 4).
      * - Both cars remote-start: Start/Stop Escape, Start/Stop Mustang
@@ -115,13 +149,7 @@ object Shortcuts {
                 ShortcutInfo.Builder(ctx, id)
                     .setShortLabel(label)
                     .setLongLabel(label)
-                    .setIcon(
-                        Icon.createWithResource(
-                            ctx,
-                            if (carLabel.contains("Mustang", true)) R.drawable.ic_car_mustang
-                            else R.drawable.ic_car_escape
-                        )
-                    )
+                    .setIcon(shortcutIcon(ctx, carLabel.contains("Mustang", true)))
                     .setIntent(intent)
                     .setRank(shortcuts.size)
                     .build()

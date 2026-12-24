@@ -226,13 +226,15 @@ object Widgets {
     }
 
 
-    /** Ford's cached vehicle image when available, else traced vector. */
+    /** Ford image > generated sketch art > traced vector. */
     private fun setCarImage(rv: RemoteViews, id: Int, vehicle: Vehicle?, mustang: Boolean) {
         val bmp = vehicle?.let { Store.vehicleBitmap(rvContext, it.vin) }
-        if (bmp != null) rv.setImageViewBitmap(id, bmp)
-        else rv.setImageViewResource(
-            id, if (mustang) R.drawable.ic_car_mustang else R.drawable.ic_car_escape
-        )
+        val artId = CarArt.resId(rvContext, mustang)
+        when {
+            bmp != null -> rv.setImageViewBitmap(id, bmp)
+            artId != 0 -> rv.setImageViewResource(id, artId)
+            else -> rv.setImageViewResource(id, CarArt.vectorRes(mustang))
+        }
     }
 
     // ---------- per-car control widget ----------
@@ -576,10 +578,12 @@ class WidgetConfigActivity : Activity() {
             }
             card.addView(android.widget.ImageView(this).apply {
                 val bmp = Store.vehicleBitmap(this@WidgetConfigActivity, v.vin)
-                if (bmp != null) setImageBitmap(bmp)
-                else setImageResource(
-                    if (mustang) R.drawable.ic_car_mustang else R.drawable.ic_car_escape
-                )
+                val artId = CarArt.resId(this@WidgetConfigActivity, mustang)
+                when {
+                    bmp != null -> setImageBitmap(bmp)
+                    artId != 0 -> setImageResource(artId)
+                    else -> setImageResource(CarArt.vectorRes(mustang))
+                }
                 layoutParams = LinearLayout.LayoutParams(dp(110), dp(46))
             })
             val col = LinearLayout(this).apply {

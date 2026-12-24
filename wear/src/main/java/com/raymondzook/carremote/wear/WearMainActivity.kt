@@ -299,11 +299,17 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
             root.addView(text(v.label, 20f, bold = true))
         }
 
-        // Traced sketch art for the selected car (blue Escape / red Mustang).
+        // Generated sketch art (blue Escape / red Mustang); vector fallback
+        // if binary assets absent from a source checkout.
         root.addView(android.widget.ImageView(this).apply {
+            val mustang = v.label.contains("Mustang", true)
+            val artId = resources.getIdentifier(
+                if (mustang) "car_mustang_art" else "car_escape_art",
+                "drawable", packageName
+            )
             setImageResource(
-                if (v.label.contains("Mustang", true)) R.drawable.ic_car_mustang
-                else R.drawable.ic_car_escape
+                if (artId != 0) artId
+                else if (mustang) R.drawable.ic_car_mustang else R.drawable.ic_car_escape
             )
             layoutParams = LinearLayout.LayoutParams(190, 79).apply {
                 gravity = Gravity.CENTER_HORIZONTAL

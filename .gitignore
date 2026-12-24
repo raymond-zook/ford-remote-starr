@@ -19,3 +19,8 @@ local-maven/
 *.iml
 .DS_Store
 captures/
+# Raw generated art sources (processed assets live in res/drawable-nodpi/;
+# regenerate with art/process_art.py)
+art/*.webp
+art/*.png
+art/*.json

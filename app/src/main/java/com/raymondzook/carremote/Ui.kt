@@ -2,6 +2,8 @@ package com.raymondzook.carremote
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -92,31 +94,48 @@ class AnimatedBgView(ctx: Context) : View(ctx) {
 }
 
 /**
- * Car art: Ford's own cached vehicle image (profile.vehicleImage) when
- * available, else the traced sketch vector for the model — blue 2020
- * Escape SE Sport Hybrid (flush rails, split-5-spoke) / Race Red 2020
- * Mustang GT fastback (tri-bar tail, 5.0 badge). Same vectors drive
- * widgets, Wear and shortcuts; QS tiles use white silhouettes.
- * Body colors are single fills in ic_car_escape/ic_car_mustang.xml.
+ * Generated sketch art (blue 2020 Escape / red S550 Mustang GT, bronze
+ * pinstripe, transparent cutout) shipped as drawable-nodpi WebP. Looked
+ * up by name so a source checkout without the binary assets still
+ * compiles and falls back to the traced vectors.
+ */
+object CarArt {
+    private val cache = mutableMapOf<Boolean, Bitmap?>()
+    fun resId(ctx: Context, mustang: Boolean): Int = ctx.resources.getIdentifier(
+        if (mustang) "car_mustang_art" else "car_escape_art", "drawable", ctx.packageName
+    )
+    fun bitmap(ctx: Context, mustang: Boolean): Bitmap? = cache.getOrPut(mustang) {
+        val id = resId(ctx, mustang)
+        if (id == 0) null else try {
+            BitmapFactory.decodeResource(ctx.resources, id)
+        } catch (e: Exception) { null }
+    }
+    fun vectorRes(mustang: Boolean): Int =
+        if (mustang) R.drawable.ic_car_mustang else R.drawable.ic_car_escape
+}
+
+/**
+ * Car art priority: Ford's own cached vehicle image
+ * (profile.vehicleImage), else generated sketch art, else traced
+ * vector. QS tiles keep white silhouettes (system requirement).
  */
 class CarView(ctx: Context, private val mustang: Boolean, private val vin: String = "") : View(ctx) {
     var running: Boolean = false
         set(v) { field = v; invalidate() }
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
     private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    private val art by lazy {
-        context.getDrawable(if (mustang) R.drawable.ic_car_mustang else R.drawable.ic_car_escape)
-    }
+    private val art by lazy { context.getDrawable(CarArt.vectorRes(mustang)) }
     private val fordImage by lazy {
         if (vin.isBlank()) null else Store.vehicleBitmap(context, vin)
     }
+    private val sketch by lazy { CarArt.bitmap(context, mustang) }
 
     override fun onDraw(c: Canvas) {
         if (running) {
             glow.color = 0x334FC3F7
             c.drawOval(RectF(width * 0.04f, height * 0.78f, width * 0.96f, height * 0.98f), glow)
         }
-        val bmp = fordImage
+        val bmp = fordImage ?: sketch
         if (bmp != null) {
             val s = min(width.toFloat() / bmp.width, height.toFloat() / bmp.height)
             val w = bmp.width * s; val h = bmp.height * s

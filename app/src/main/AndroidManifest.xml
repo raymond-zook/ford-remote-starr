@@ -30,11 +30,11 @@
                 <data android:scheme="wear" android:host="*" android:pathPrefix="/carremote"/>
             </intent-filter>
         </service>
-        <service android:name=".EscapeTileService" android:exported="true" android:icon="@drawable/ic_car_escape" android:label="Escape" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+        <service android:name=".EscapeTileService" android:exported="true" android:icon="@drawable/ic_tile_escape" android:label="Escape" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
             <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true"/>
         </service>
-        <service android:name=".MustangTileService" android:exported="true" android:icon="@drawable/ic_car_mustang" android:label="Mustang" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+        <service android:name=".MustangTileService" android:exported="true" android:icon="@drawable/ic_tile_mustang" android:label="Mustang" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
             <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true"/>
         </service>
