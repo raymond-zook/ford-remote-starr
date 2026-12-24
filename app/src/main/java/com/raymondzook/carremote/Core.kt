@@ -96,11 +96,15 @@ object CommandEvents {
 object Shortcuts {
     private val iconCache = mutableMapOf<Boolean, Icon>()
 
-    /** Sketch art composed on dark bronze-ring disc; vector fallback. */
+    /**
+     * Traced vector of the actual car (ic_car_escape blue /
+     * ic_car_mustang red) rendered on a dark bronze-ring disc.
+     * Raymond wants the car vectors on shortcuts, not the sketch art.
+     */
     private fun shortcutIcon(ctx: Context, mustang: Boolean): Icon =
         iconCache.getOrPut(mustang) {
-            val art = CarArt.bitmap(ctx, mustang)
-            if (art == null) {
+            val car = ctx.getDrawable(CarArt.vectorRes(mustang))
+            if (car == null) {
                 Icon.createWithResource(ctx, CarArt.vectorRes(mustang))
             } else {
                 val s = 256
@@ -112,14 +116,11 @@ object Shortcuts {
                 p.style = Paint.Style.STROKE; p.strokeWidth = 5f
                 p.color = 0xFFC98A4C.toInt()
                 c.drawCircle(s / 2f, s / 2f, s / 2f - 5f, p)
-                val w = s * 0.88f
-                val h = w * art.height / art.width
-                p.style = Paint.Style.FILL
-                p.isFilterBitmap = true
-                c.drawBitmap(
-                    art, null,
-                    RectF((s - w) / 2, (s - h) / 2, (s + w) / 2, (s + h) / 2), p
-                )
+                // Vector viewport is 480x200; fit width, center vertically.
+                val w = (s * 0.88f).toInt()
+                val h = w * 200 / 480
+                car.setBounds((s - w) / 2, (s - h) / 2, (s + w) / 2, (s + h) / 2)
+                car.draw(c)
                 Icon.createWithBitmap(out)
             }
         }

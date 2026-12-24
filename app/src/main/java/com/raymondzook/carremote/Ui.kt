@@ -99,9 +99,10 @@ class AnimatedBgView(ctx: Context) : View(ctx) {
  * up by name so a source checkout without the binary assets still
  * compiles and falls back to the traced vectors.
  *
- * External surfaces ONLY (shortcut icons, widgets, widget config
- * picker, launcher, Wear). Inside the app UI, CarView draws the old
- * traced vector icons — no sketch art, no Ford vehicle image.
+ * Widgets, widget config picker, and Wear ONLY. Inside the app UI,
+ * CarView draws the old traced vector icons; shortcut icons use those
+ * same car vectors; the launcher icon is the old blue power symbol.
+ * No sketch art in the app, its launcher icon, or its shortcuts.
  */
 object CarArt {
     private val cache = mutableMapOf<Boolean, Bitmap?>()
@@ -121,8 +122,8 @@ object CarArt {
 /**
  * In-app car icon: the old traced vector (ic_car_escape/ic_car_mustang)
  * only. Raymond does not want car pictures inside the actual app — the
- * generated sketch art and Ford's vehicle image are for external
- * surfaces (shortcuts, widgets, launcher, Wear) only.
+ * generated sketch art and Ford's vehicle image are for widgets and
+ * Wear only; shortcuts use these car vectors, launcher is blue power.
  */
 class CarView(ctx: Context, private val mustang: Boolean) : View(ctx) {
     var running: Boolean = false
