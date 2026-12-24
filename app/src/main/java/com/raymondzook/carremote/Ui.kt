@@ -98,7 +98,7 @@ class AnimatedBgView(ctx: Context) : View(ctx) {
         // Blue + ice glows drifting under the glass.
         paint.shader = android.graphics.RadialGradient(
             w * (0.15f + 0.25f * t), h * 0.12f, w * 0.75f,
-            intArrayOf(0x4081D4FA, 0x0081D4FA), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
+            intArrayOf(0x1F81D4FA, 0x0081D4FA), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
         )
         c.drawRect(0f, 0f, w, h, paint)
         paint.shader = android.graphics.RadialGradient(
@@ -109,7 +109,7 @@ class AnimatedBgView(ctx: Context) : View(ctx) {
         paint.shader = null
         // Woven texture: offset dot grid, like the wallpaper in his screenshot.
         val step = 26f
-        paint.color = 0x14FFFFFF
+        paint.color = 0x0AFFFFFF
         var row = 0
         var y = step / 2
         while (y < h) {
@@ -128,13 +128,13 @@ class AnimatedBgView(ctx: Context) : View(ctx) {
             val cx = w * fx; val cy = h * fy; val r = w * fr
             paint.shader = android.graphics.RadialGradient(
                 cx - r * 0.35f, cy - r * 0.35f, r * 1.4f,
-                intArrayOf(0x59FFFFFF, 0x14FFFFFF, 0x00FFFFFF),
+                intArrayOf(0x26FFFFFF, 0x0AFFFFFF, 0x00FFFFFF),
                 floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
             )
             c.drawCircle(cx, cy, r, paint)
             paint.shader = null
             paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f
-            paint.color = 0x40B3E5FC
+            paint.color = 0x1FB3E5FC
             c.drawCircle(cx, cy, r, paint)
             paint.style = Paint.Style.FILL
         }
@@ -185,7 +185,7 @@ class CarView(
 
     override fun onDraw(c: Canvas) {
         if (running) {
-            glow.color = 0x334FC3F7
+            glow.color = 0x1A4FC3F7
             c.drawOval(RectF(width * 0.04f, height * 0.78f, width * 0.96f, height * 0.98f), glow)
         }
         val bmp = fordBmp

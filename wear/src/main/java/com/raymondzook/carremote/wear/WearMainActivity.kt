@@ -256,7 +256,7 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
             setTextColor(0xFFFFFFFF.toInt())
             setTypeface(typeface, Typeface.BOLD)
             background = GradientDrawable().apply {
-                cornerRadius = 31f; setColor((color and 0x00FFFFFF) or 0xB3000000.toInt()); setStroke(2, 0xFF81D4FA.toInt())
+                cornerRadius = 31f; setColor((color and 0x00FFFFFF) or 0xB3000000.toInt()); setStroke(2, 0x5981D4FA)
             }
             stateListAnimator = null
             layoutParams = LinearLayout.LayoutParams(
@@ -301,7 +301,7 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
                     background = GradientDrawable().apply {
                         cornerRadius = 24f
                         setColor(if (car.vin == v.vin) 0xB31E3A5A.toInt() else 0x80121E2E.toInt())
-                        setStroke(2, 0xFF81D4FA.toInt())
+                        setStroke(2, 0x5981D4FA)
                     }
                     stateListAnimator = null
                     layoutParams = LinearLayout.LayoutParams(

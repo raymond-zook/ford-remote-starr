@@ -7,7 +7,7 @@ Settings tiles, a Now Bar / Live Update shut-off countdown, and app
 shortcuts Samsung Modes and Routines can trigger (Then → Open an app or
 do an app action → Car Remote).
 
-Package `com.raymondzook.carremote`, v2.7 (versionCode 9), phone
+Package `com.raymondzook.carremote`, v2.8 (versionCode 10), phone
 minSdk 29, Wear minSdk 30.
 
 ## Building
@@ -202,7 +202,18 @@ otherwise you still get the prominent lock-screen/shade notification.
 
 Refresh resilience: Ford gateway 502/503/504 and network errors on
 garage/telemetry reads retry up to 3 times (1s/3s/7s backoff +
-jitter); a 401 forces one token refresh + retry. Commands are never
+jitter); a 401 forces one token refresh + retry. Requests match
+ha-fordpass 2026.12.6 byte-for-byte (okhttp/5.3.2 UA, gzip,
+countryCode/locale on garage, no Application-Id/Accept on Autonomic
+telemetry). Upstream documents the v1beta telemetry :query itself
+returning 502 "A TMC service returned an invalid response" for some
+vehicles, so on a persistent 502 the app runs the Ford app's
+inventory pre-check (GET /v1/inventory/vehicles:getByVin), retries
+:query once, then falls back once to the legacy GET /v1 telemetry
+path. Refresh triggers (app open, manual, widget, watch) coalesce
+single-flight per car, and token mint/refresh is serialized, so
+parallel duplicate calls can't provoke the gateway. The diagnostic
+line includes a sanitized snippet of Ford's error body. Commands are never
 auto-retried. Failures keep cached state and show a plain message;
 each car card shows Ford-image status and a last-refresh diagnostic
 line (result, endpoint, time — no tokens/VINs). "Refresh Ford
@@ -221,10 +232,10 @@ Long-press home screen → Widgets → Car Remote:
    car (configure screen on placement; defaults to first
    remote-start-capable car), last-result line.
 
-Theme (v2.7): **liquid glass black and blue** in the widgets *and
+Theme (v2.7, kept in v2.8): **liquid glass black and blue** in the widgets *and
 the phone app itself* — black textured backdrop (woven dot grid,
 drifting blue glows, glossy bubbles), translucent black-blue glass
-cards/widgets with **frosted ice edges** (translucent white/blue rim
+cards/widgets with **dim frosted ice edges** (low-alpha blue rim, little white — toned down in v2.8)
 that reflects what's below, brighter top edge, inner hairline), top
 gloss + bubble highlights, glass pill buttons, white/ice text with
 shadows. No bronze anywhere. Wear gets frosted-edge translucent
@@ -237,6 +248,16 @@ semi-transparent black-blue glass (wallpaper shows through;
 ~40-55% opacity). RemoteViews cannot do real backdrop blur, so
 layered alpha gradients simulate it. Car imagery is Ford's server
 image first (see Car art).
+
+Resizable (v2.8): all 4 widgets resize horizontally and vertically
+(long-press → resize handles on One UI), from small (car/quick
+110dp wide, car 40dp tall; garage 110×80dp) up to 600×600dp.
+Layouts adapt by size bucket — small: Ford image + name/status +
+one primary button; medium: the standard layout; large: bigger
+Ford image, full state detail (odometer, 12V, oil, tires, alarm),
+bigger buttons. Defaults: car widgets 4×3 cells, Garage 4×2,
+Quick-start 3×2. On Android 12+ the launcher picks the bucket via
+the RemoteViews size map; older versions rebuild on resize.
 
 Feedback: tap → immediate "Sending…" pill; while in flight the widget
 redraws ~every 700 ms with a rotating-arc bitmap (RemoteViews can't

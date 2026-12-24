@@ -35,13 +35,23 @@ object FordApi {
     private const val TENANT = "4566605f-43a7-400a-946e-89cc9fdb0bd7"
     private const val POLICY = "B2C_1A_SignInSignUp_en-US"
     private const val REDIRECT = "fordapp://userauthorized"
-    private const val UA = "okhttp/4.12.0"
+    // Ford app 6.20.0+ / ha-fordpass 2026.12.6 fingerprint.
+    private const val UA = "okhttp/5.3.2"
 
     class ApiException(
         message: String,
         val code: Int? = null,
-        val endpoint: String? = null
+        val endpoint: String? = null,
+        val bodySnippet: String? = null
     ) : Exception(message)
+
+    /** First ~120 chars of an error body, sanitized for diagnostics. */
+    fun snippet(body: String, vin: String? = null): String {
+        var t = body.replace(Regex("[\r\n\t]+"), " ").trim()
+        if (!vin.isNullOrBlank()) t = t.replace(vin, "VIN", ignoreCase = true)
+        t = t.replace(Regex("[A-Za-z0-9_-]{24,}"), "…")
+        return t.take(120)
+    }
 
     /** Plain-language refresh failure (never a raw HTTP dump). */
     fun friendly(e: Exception): String {
@@ -97,14 +107,21 @@ object FordApi {
         conn.connectTimeout = 20000
         conn.readTimeout = 30000
         conn.instanceFollowRedirects = false
+        // Upstream defaultHeadersDec2026 (ha-fordpass 2026.12.6).
         conn.setRequestProperty("user-agent", UA)
+        conn.setRequestProperty("accept-encoding", "gzip")
+        conn.setRequestProperty("connection", "keep-alive")
         for ((k, v) in headers) conn.setRequestProperty(k, v)
         if (body != null) {
             conn.doOutput = true
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
         }
         val code = conn.responseCode
-        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val raw = if (code in 200..299) conn.inputStream else conn.errorStream
+        // We set Accept-Encoding ourselves, so decompress gzip ourselves.
+        val stream = if (raw != null &&
+            conn.contentEncoding?.contains("gzip", true) == true
+        ) java.util.zip.GZIPInputStream(raw) else raw
         val text = stream?.let {
             BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText()
         } ?: ""
@@ -182,8 +199,15 @@ object FordApi {
         }
     }
 
-    /** Ensure a fresh CAT; refresh if expiring within 2 minutes. Returns CAT. */
-    fun ensureCat(ctx: Context, force: Boolean = false): String {
+    private val tokenLock = Any()
+
+    /** Ensure a fresh CAT; refresh if expiring within 2 minutes. Returns CAT.
+     *  Synchronized: concurrent refreshes must not race CAT rotation. */
+    fun ensureCat(ctx: Context, force: Boolean = false): String = synchronized(tokenLock) {
+        ensureCatLocked(ctx, force)
+    }
+
+    private fun ensureCatLocked(ctx: Context, force: Boolean): String {
         val refresh = Store.getCatRefresh(ctx)
             ?: throw ApiException("Not signed in. Open Car Remote and sign in to Ford.")
         val cat = Store.getCat(ctx)
@@ -206,8 +230,13 @@ object FordApi {
         return access
     }
 
-    /** Mint a short-lived TMC bearer from the CAT refresh token. */
-    fun tmcBearer(ctx: Context): String {
+    /** Mint a short-lived TMC bearer from the CAT refresh token.
+     *  Synchronized so parallel car refreshes mint one token, not N. */
+    fun tmcBearer(ctx: Context): String = synchronized(tokenLock) {
+        tmcBearerLocked(ctx)
+    }
+
+    private fun tmcBearerLocked(ctx: Context): String {
         ensureCat(ctx)
         val refresh = Store.getCatRefresh(ctx)
             ?: throw ApiException("Not signed in. Open Car Remote and sign in to Ford.")
@@ -236,9 +265,9 @@ object FordApi {
             mapOf(
                 "auth-token" to token,
                 "application-id" to APP_ID,
-                "country-code" to "USA",
+                "countryCode" to "USA",
                 "locale" to "en-US",
-                "accept" to "application/json"
+                "content-type" to "application/json"
             )
         )
         var res = call(cat)
@@ -247,8 +276,11 @@ object FordApi {
             res = call(cat)
         }
         if (res.code !in 200..299) {
-            diag(ctx, "garage", "garage", "HTTP ${res.code}")
-            throw ApiException("Could not load your Ford garage (HTTP ${res.code}).", res.code, "garage")
+            diag(ctx, "garage", "garage", "HTTP ${res.code} ${snippet(res.body)}")
+            throw ApiException(
+                "Could not load your Ford garage (HTTP ${res.code}).",
+                res.code, "garage", snippet(res.body)
+            )
         }
         diag(ctx, "garage", "garage", "ok")
         val existing = Store.vehicles(ctx).associateBy { it.vin }
@@ -412,11 +444,43 @@ object FordApi {
         return vehicles
     }
 
+    // Exact body ha-fordpass 2026.12.6 / Ford app send. NOTE upstream
+    // itself documents this POST returning 502 "A TMC service returned
+    // an invalid response" for some vehicles (bridge comment 2026-04-09)
+    // and normally uses the websocket instead; hence the fallback chain.
     private const val SNAPSHOT_BODY =
         "{\"includeMetrics\":[\"metrics\",\"customMetrics\",\"configurations\",\"states\",\"events\",\"commands\",\"messages\"]}"
 
+    // Single-flight per car: refresh-on-open, manual refresh, widget and
+    // watch triggers coalesce into ONE in-flight Ford request per VIN.
+    private val stateInFlight =
+        java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.CompletableFuture<CarState>>()
+
     /** One telemetry snapshot; parses + caches state. No polling. */
     fun fetchState(ctx: Context, vehicle: Vehicle): CarState {
+        val mine = java.util.concurrent.CompletableFuture<CarState>()
+        val existing = stateInFlight.putIfAbsent(vehicle.vin, mine)
+        if (existing != null) {
+            // Another trigger is already refreshing this car: share it.
+            try {
+                return existing.get(120, java.util.concurrent.TimeUnit.SECONDS)
+            } catch (e: java.util.concurrent.ExecutionException) {
+                throw (e.cause as? Exception) ?: e
+            }
+        }
+        try {
+            val state = fetchStateCoalesced(ctx, vehicle)
+            mine.complete(state)
+            return state
+        } catch (e: Exception) {
+            mine.completeExceptionally(e)
+            throw e
+        } finally {
+            stateInFlight.remove(vehicle.vin, mine)
+        }
+    }
+
+    private fun fetchStateCoalesced(ctx: Context, vehicle: Vehicle): CarState {
         try {
             var bearer = tmcBearer(ctx)
             val state = try {
@@ -429,8 +493,11 @@ object FordApi {
             diag(ctx, vehicle.vin, "telemetry", "ok")
             return state
         } catch (e: ApiException) {
-            diag(ctx, vehicle.vin, e.endpoint ?: "telemetry",
-                e.code?.let { "HTTP $it" } ?: "error")
+            diag(
+                ctx, vehicle.vin, e.endpoint ?: "telemetry",
+                (e.code?.let { "HTTP $it" } ?: "error") +
+                    (e.bodySnippet?.let { " $it" } ?: "")
+            )
             throw e
         } catch (e: Exception) {
             diag(ctx, vehicle.vin, "telemetry", "network error")
@@ -438,26 +505,69 @@ object FordApi {
         }
     }
 
+    private fun telemetryHeaders(bearer: String) = mapOf(
+        "authorization" to "Bearer $bearer",
+        "content-type" to "application/json"
+        // No Application-Id / Accept: Autonomic endpoints don't use them
+        // upstream; extra headers are a non-app fingerprint.
+    )
+
     fun fetchStateWithBearer(ctx: Context, vehicle: Vehicle, bearer: String): CarState? {
-        val res = httpRetry(
-            "POST",
-            "https://api.autonomic.ai/v1beta/telemetry/sources/fordpass/vehicles/${vehicle.vin}:query",
-            mapOf(
-                "authorization" to "Bearer $bearer",
-                "content-type" to "application/json",
-                "accept" to "application/json"
-            ),
-            SNAPSHOT_BODY
-        )
+        val url =
+            "https://api.autonomic.ai/v1beta/telemetry/sources/fordpass/vehicles/${vehicle.vin}:query"
+        var res = httpRetry("POST", url, telemetryHeaders(bearer), SNAPSHOT_BODY)
+        if (res.code in listOf(502, 503, 504)) {
+            // Fallback chain, once each:
+            // 1) inventory pre-check the Ford app makes around its
+            //    telemetry connection (may prime TMC authorization),
+            //    then retry the :query POST once;
+            // 2) legacy GET /v1 telemetry with lrdt (pre-6.20 app path,
+            //    still documented upstream as the classic way).
+            inventoryCheck(vehicle, bearer)
+            val retry = http("POST", url, telemetryHeaders(bearer), SNAPSHOT_BODY)
+            if (retry.code in 200..299) {
+                res = retry
+            } else {
+                val legacy = http(
+                    "GET",
+                    "https://api.autonomic.ai/v1/telemetry/sources/fordpass/vehicles/" +
+                        "${vehicle.vin}?lrdt=01-01-1970%2000:00:00",
+                    telemetryHeaders(bearer)
+                )
+                if (legacy.code in 200..299) {
+                    res = legacy
+                } else {
+                    throw ApiException(
+                        "Could not read ${vehicle.label} state (HTTP ${res.code}).",
+                        res.code, "telemetry",
+                        snippet(res.body, vehicle.vin) +
+                            " | fallback GET HTTP ${legacy.code} " +
+                            snippet(legacy.body, vehicle.vin).take(60)
+                    )
+                }
+            }
+        }
         if (res.code !in 200..299) {
             throw ApiException(
                 "Could not read ${vehicle.label} state (HTTP ${res.code}).",
-                res.code, "telemetry"
+                res.code, "telemetry", snippet(res.body, vehicle.vin)
             )
         }
         val state = CarState.parse(vehicle.vin, res.body)
         if (state != null) Store.saveState(ctx, state)
         return state
+    }
+
+    /** Best-effort GET /v1/inventory/vehicles:getByVin (app sequence). */
+    private fun inventoryCheck(vehicle: Vehicle, bearer: String) {
+        try {
+            http(
+                "GET",
+                "https://api.autonomic.ai/v1/inventory/vehicles:getByVin" +
+                    "?vin=${vehicle.vin}&includeRelations=groups",
+                mapOf("authorization" to "Bearer $bearer")
+            )
+        } catch (e: Exception) { /* priming only; ignore result */ }
     }
 
     data class CommandOutcome(val success: Boolean, val message: String)

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/q_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="10dp" android:background="@drawable/bg_widget_quick">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <ImageView android:id="@+id/q_img" android:layout_width="68dp" android:layout_height="34dp"
+            android:src="@drawable/ic_car_escape" android:contentDescription="Car"/>
+        <TextView android:id="@+id/q_name" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="Escape" android:textColor="#FFFFFF" android:textSize="15sp"
+            android:textStyle="bold" android:paddingLeft="7dp" android:maxLines="1" android:ellipsize="end"/>
+        <TextView android:id="@+id/q_pill" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="● Off" android:textColor="#FFFFFF" android:textSize="10sp"
+            android:background="@drawable/bg_pill_off" android:paddingLeft="7dp" android:paddingRight="7dp"
+            android:maxLines="1" android:ellipsize="end"/>
+    </LinearLayout>
+    <TextView android:id="@+id/q_big" android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" android:layout_marginTop="8dp" android:text="▶ START"
+        android:textColor="#FFFFFF" android:textSize="19sp" android:textStyle="bold" android:gravity="center"
+        android:background="@drawable/bg_btn_start" android:maxLines="1" android:ellipsize="end"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="5dp">
+        <ImageView android:id="@+id/q_spinner" android:layout_width="16dp" android:layout_height="16dp"
+            android:visibility="gone" android:contentDescription="Working"/>
+        <TextView android:id="@+id/q_feedback" android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:text="" android:textColor="#B3E5FC" android:textSize="11sp"
+            android:paddingLeft="5dp" android:maxLines="1" android:ellipsize="end"/>
+        <TextView android:id="@+id/q_state" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="" android:textColor="#D9E8C9" android:textSize="11sp" android:maxLines="1"
+            android:ellipsize="end"/>
+    </LinearLayout>
+</LinearLayout>

@@ -6,31 +6,31 @@
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="32dp"/>
-            <gradient android:startColor="#D9F2FAFF" android:centerColor="#6681D4FA" android:endColor="#334FC3F7" android:angle="315"/>
+            <gradient android:startColor="#409FD8EF" android:centerColor="#264FC3F7" android:endColor="#142E7FB8" android:angle="315"/>
         </shape>
     </item>
     <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
         <shape android:shape="rectangle">
             <corners android:radius="30dp"/>
             <gradient android:startColor="#8C1A2432" android:centerColor="#7310141C" android:endColor="#660A0D12" android:angle="315"/>
-            <stroke android:width="1dp" android:color="#59FFFFFF"/>
+            <stroke android:width="1dp" android:color="#07FFFFFF"/>
         </shape>
     </item>
     <item android:left="12dp" android:top="3dp" android:right="12dp" android:height="34dp">
         <shape android:shape="rectangle">
             <corners android:radius="32dp"/>
-            <gradient android:startColor="#4DFFFFFF" android:centerColor="#1AFFFFFF" android:endColor="#00FFFFFF" android:angle="270"/>
+            <gradient android:startColor="#12FFFFFF" android:centerColor="#07FFFFFF" android:endColor="#00FFFFFF" android:angle="270"/>
         </shape>
     </item>
     <item android:gravity="top|right" android:width="56dp" android:height="20dp" android:right="14dp" android:top="6dp">
         <shape android:shape="oval">
-            <gradient android:startColor="#66FFFFFF" android:endColor="#00FFFFFF" android:angle="270"/>
+            <gradient android:startColor="#1CFFFFFF" android:endColor="#00FFFFFF" android:angle="270"/>
         </shape>
     </item>
     <item android:left="16dp" android:right="16dp" android:bottom="3dp" android:height="14dp">
         <shape android:shape="rectangle">
             <corners android:radius="32dp"/>
-            <gradient android:startColor="#00FFFFFF" android:endColor="#1F4FC3F7" android:angle="270"/>
+            <gradient android:startColor="#00FFFFFF" android:endColor="#0F4FC3F7" android:angle="270"/>
         </shape>
     </item>
 </layer-list>
