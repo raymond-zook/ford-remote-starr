@@ -1,16 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Bronze/copper glass: metallic gradient rim, dark translucent body, top gloss. -->
+<!-- Liquid glass: translucent body (wallpaper shows through), metallic
+     bronze gradient edge, inner hairline, top gloss + bubble highlight.
+     Layered alpha gradients simulate backdrop blur (RemoteViews limit). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="999dp"/>
-            <gradient android:startColor="#F0C08A" android:centerColor="#9C6B30" android:endColor="#5C3A17" android:angle="315"/>
+            <gradient android:startColor="#FFE7BC" android:centerColor="#C98F45" android:endColor="#6E451A" android:angle="315"/>
         </shape>
     </item>
     <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
         <shape android:shape="rectangle">
             <corners android:radius="997dp"/>
-            <gradient android:startColor="#E62A241E" android:centerColor="#E61A1612" android:endColor="#E6100E0C" android:angle="315"/>
+            <gradient android:startColor="#B32A241E" android:centerColor="#991A1612" android:endColor="#8C100E0C" android:angle="315"/>
+            <stroke android:width="1dp" android:color="#59FFFFFF"/>
+        </shape>
+    </item>
+    <item android:left="12dp" android:top="3dp" android:right="12dp" android:height="34dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="999dp"/>
+            <gradient android:startColor="#4DFFFFFF" android:centerColor="#1AFFFFFF" android:endColor="#00FFFFFF" android:angle="270"/>
+        </shape>
+    </item>
+    <item android:gravity="top|right" android:width="56dp" android:height="20dp" android:right="14dp" android:top="6dp">
+        <shape android:shape="oval">
+            <gradient android:startColor="#66FFFFFF" android:endColor="#00FFFFFF" android:angle="270"/>
+        </shape>
+    </item>
+    <item android:left="16dp" android:right="16dp" android:bottom="3dp" android:height="14dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="999dp"/>
+            <gradient android:startColor="#00FFFFFF" android:endColor="#1FC98F45" android:angle="270"/>
         </shape>
     </item>
 </layer-list>

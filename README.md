@@ -7,7 +7,7 @@ Settings tiles, a Now Bar / Live Update shut-off countdown, and app
 shortcuts Samsung Modes and Routines can trigger (Then → Open an app or
 do an app action → Car Remote).
 
-Package `com.raymondzook.carremote`, v2.5 (versionCode 7), phone
+Package `com.raymondzook.carremote`, v2.6 (versionCode 8), phone
 minSdk 29, Wear minSdk 30.
 
 ## Building
@@ -62,11 +62,29 @@ Wear. The launcher app icon is the old blue power symbol
 (`ic_launcher_foreground`), and the in-app UI plus dynamic shortcut
 icons use the traced vectors of the actual cars
 (`ic_car_escape`/`ic_car_mustang`) — no car pictures in the actual
-app, its launcher icon, or its shortcuts. Ford's own cached `profile.vehicleImage`
-still overrides the sketch art in widgets when available, and Quick
-Settings tiles keep white silhouette vectors. Runtime art is looked
-up by resource name, so a checkout without the binary assets still
-builds and falls back to the traced vectors.
+app, its launcher icon, or its shortcuts. Quick Settings tiles keep
+white silhouette vectors. Runtime art is looked up by resource name,
+so a checkout without the binary assets still builds and falls back
+to the traced vectors.
+
+**Ford server images are the primary external art (v2.6).** The garage
+payload's `profile.vehicleImage` URL is downloaded and cached per VIN
+on sign-in / garage refresh, on every app open, and in the background
+when a widget updates and the image is missing/stale (>7 days or URL
+changed; failed attempts retry at most every 6 h, single-flight,
+widget rendering never blocks on network). Downloads are validated as
+decodable images and written atomically. For display the image is
+downscaled (≤480 px widgets, ≤360 px watch — full-size Ford renders
+can exceed the RemoteViews bitmap budget) and a near-white studio
+backdrop is flood-filled to transparent from the edges, so the car
+sits directly on the liquid-glass widget body instead of a white
+rectangle; already-transparent Ford PNGs pass through, and enclosed
+white bodywork is preserved. Fallback order on widgets, the widget
+car picker, and the Wear app: **Ford image > generated sketch >
+traced vector**. The phone also syncs each Ford image to the watch as
+a Data Layer Asset (`img_<vinLast6>`, processed PNG) on
+`/carremote/state`; the Wear tile stays text/button (no image) for
+glanceability.
 
 ## What's new in v2.0
 
@@ -194,6 +212,22 @@ Long-press home screen → Widgets → Car Remote:
 4. **Quick-start** — one big Start (Extend while running) for a chosen
    car (configure screen on placement; defaults to first
    remote-start-capable car), last-result line.
+
+Theme (v2.6): **liquid glass translucent with edges** in the widgets
+*and the phone app itself* — dark bronze-tinted textured backdrop
+(woven dot grid, drifting bronze/blue glows, glossy bubbles),
+translucent glass cards with bronze gradient edges, inner hairline,
+top gloss + bubble highlights, glass pill buttons, cream/white text
+with shadows. Wear gets bronze-edge translucent buttons + cream text
+(ambient mode stays dim/static). In-app car imagery remains the old
+traced vector icons only; launcher is the blue power symbol; shortcut
+icons are the car vectors. Widget bodies are semi-transparent
+dark glass bodies (wallpaper shows through; ~40–55% opacity), a
+pronounced metallic bronze/copper gradient edge, inner white hairline,
+top gloss + bubble highlight, and translucent glass pill buttons /
+status pills with bronze edges and text shadows for readability.
+RemoteViews cannot do real backdrop blur, so layered alpha gradients
+simulate it. Car imagery is Ford's server image first (see Car art).
 
 Feedback: tap → immediate "Sending…" pill; while in flight the widget
 redraws ~every 700 ms with a rotating-arc bitmap (RemoteViews can't

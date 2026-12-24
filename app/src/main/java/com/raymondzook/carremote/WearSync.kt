@@ -48,6 +48,22 @@ object WearSync {
                 val req = PutDataMapRequest.create(PATH_STATE).apply {
                     dataMap.putString("json", stateJson(app))
                     dataMap.putLong("ts", System.currentTimeMillis())
+                    // Ford server image per car as a Data Layer Asset
+                    // (processed/downscaled PNG, light backdrop keyed
+                    // out) so the watch shows Ford's image too.
+                    for (v in Store.vehicles(app)) {
+                        val bmp = Store.vehicleBitmap(app, v.vin, maxWidth = 360)
+                            ?: continue
+                        val out = java.io.ByteArrayOutputStream()
+                        bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
+                        val bytes = out.toByteArray()
+                        if (bytes.size < 90_000) {
+                            dataMap.putAsset(
+                                "img_${v.vin.takeLast(6)}",
+                                com.google.android.gms.wearable.Asset.createFromBytes(bytes)
+                            )
+                        }
+                    }
                 }.asPutDataRequest().setUrgent()
                 Wearable.getDataClient(app).putDataItem(req)
             } catch (e: Exception) { /* no watch paired — fine */ }

@@ -40,6 +40,9 @@ object Widgets {
 
     fun updateAll(ctx: Context) {
         val app = ctx.applicationContext
+        // Ford image missing/stale? Fetch in background (throttled,
+        // single-flight); this render uses cache/fallback immediately.
+        FordApi.ensureVehicleImagesAsync(app)
         val mgr = AppWidgetManager.getInstance(app)
         for (cls in listOf(
             EscapeWidget::class.java, MustangWidget::class.java,

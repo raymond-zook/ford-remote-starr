@@ -193,11 +193,31 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
             if (event.type == DataEvent.TYPE_CHANGED &&
                 event.dataItem.uri.path == WearRelay.PATH_STATE
             ) {
-                val json = DataMapItem.fromDataItem(event.dataItem).dataMap.getString("json")
+                val dataMap = DataMapItem.fromDataItem(event.dataItem).dataMap
+                val json = dataMap.getString("json")
                 if (json != null) {
                     WearStore.save(this, json)
                     TileService.getUpdater(this).requestUpdate(CarTileService::class.java)
                     runOnUiThread { render() }
+                }
+                // Ford server images arrive as Assets img_<vinLast6>.
+                for (key in dataMap.keySet()) {
+                    if (!key.startsWith("img_")) continue
+                    val asset = dataMap.getAsset(key) ?: continue
+                    val vinSuffix = key.removePrefix("img_")
+                    Wearable.getDataClient(this).getFdForAsset(asset)
+                        .addOnSuccessListener { fd ->
+                            Thread {
+                                try {
+                                    val bytes = fd.inputStream.use { it.readBytes() }
+                                    if (bytes.isNotEmpty()) {
+                                        java.io.File(filesDir, "vehicle_$vinSuffix.png")
+                                            .writeBytes(bytes)
+                                        runOnUiThread { render() }
+                                    }
+                                } catch (e: Exception) { /* sketch fallback */ }
+                            }.start()
+                        }
                 }
             }
         }
@@ -222,7 +242,7 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
         }.start()
     }
 
-    private fun text(s: String, size: Float, color: Int = 0xFFECEFF1.toInt(), bold: Boolean = false) =
+    private fun text(s: String, size: Float, color: Int = 0xFFFFF8EC.toInt(), bold: Boolean = false) =
         TextView(this).apply {
             text = s; textSize = size; setTextColor(color)
             gravity = Gravity.CENTER
@@ -236,7 +256,7 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
             setTextColor(0xFFFFFFFF.toInt())
             setTypeface(typeface, Typeface.BOLD)
             background = GradientDrawable().apply {
-                cornerRadius = 31f; setColor(color); setStroke(1, 0x44FFFFFF)
+                cornerRadius = 31f; setColor((color and 0x00FFFFFF) or 0xB3000000.toInt()); setStroke(2, 0xFFC98F45.toInt())
             }
             stateListAnimator = null
             layoutParams = LinearLayout.LayoutParams(
@@ -280,7 +300,8 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
                     setTextColor(0xFFFFFFFF.toInt())
                     background = GradientDrawable().apply {
                         cornerRadius = 24f
-                        setColor(if (car.vin == v.vin) 0xFF1565C0.toInt() else 0xFF263238.toInt())
+                        setColor(if (car.vin == v.vin) 0xB36B4A1E.toInt() else 0x802A241E.toInt())
+                        setStroke(2, 0xFFC98F45.toInt())
                     }
                     stateListAnimator = null
                     layoutParams = LinearLayout.LayoutParams(
@@ -299,18 +320,22 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
             root.addView(text(v.label, 20f, bold = true))
         }
 
-        // Generated sketch art (blue Escape / red Mustang); vector fallback
-        // if binary assets absent from a source checkout.
+        // Ford server image (synced from phone) > generated sketch art
+        // (blue Escape / red Mustang) > traced vector fallback.
         root.addView(android.widget.ImageView(this).apply {
             val mustang = v.label.contains("Mustang", true)
+            val fordBmp = WearStore.vehicleBitmap(this@WearMainActivity, v.vin)
             val artId = resources.getIdentifier(
                 if (mustang) "car_mustang_art" else "car_escape_art",
                 "drawable", packageName
             )
-            setImageResource(
-                if (artId != 0) artId
-                else if (mustang) R.drawable.ic_car_mustang else R.drawable.ic_car_escape
-            )
+            when {
+                fordBmp != null -> setImageBitmap(fordBmp)
+                artId != 0 -> setImageResource(artId)
+                else -> setImageResource(
+                    if (mustang) R.drawable.ic_car_mustang else R.drawable.ic_car_escape
+                )
+            }
             layoutParams = LinearLayout.LayoutParams(190, 79).apply {
                 gravity = Gravity.CENTER_HORIZONTAL
             }

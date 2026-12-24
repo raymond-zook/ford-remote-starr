@@ -124,20 +124,27 @@ class MainActivity : Activity() {
     ): TextView = TextView(this).apply {
         text = s; textSize = size; setTextColor(color)
         if (bold) setTypeface(typeface, Typeface.BOLD)
+        // Readability over translucent liquid glass.
+        setShadowLayer(3f, 0f, 1f, 0xCC000000.toInt())
         setPadding(0, dp(3), 0, dp(3))
     }
 
+    /** Translucent glass chip: alpha body, bronze edge. */
     private fun roundedBg(color: Int, radiusDp: Int = 20): GradientDrawable =
         GradientDrawable().apply {
             cornerRadius = dp(radiusDp).toFloat()
-            setColor(color)
-            setStroke(dp(1), 0x33FFFFFF)
+            // Force translucency so the textured backdrop shows through.
+            setColor((color and 0x00FFFFFF) or 0x66000000)
+            setStroke(dp(1), 0x99C98F45.toInt())
         }
 
     private fun card(mustang: Boolean = false): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(18), dp(16), dp(18), dp(16))
-        background = roundedBg(if (mustang) 0xE62A1A20.toInt() else Palette.CARD)
+        // Liquid-glass card: translucent, bronze gradient edge, gloss+bubble.
+        background = getDrawable(
+            if (mustang) R.drawable.bg_card_mustang else R.drawable.bg_card
+        )
         layoutParams = LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
         ).apply { setMargins(0, dp(8), 0, dp(8)) }
@@ -264,7 +271,7 @@ class MainActivity : Activity() {
         header.addView(titleCol)
         header.addView(Button(this).apply {
             text = "Rename"; textSize = 13f
-            setTextColor(Palette.TEXT); background = roundedBg(0xFF263645.toInt(), 12)
+            setTextColor(Palette.TEXT); background = getDrawable(R.drawable.bg_btn_plain)
             stateListAnimator = null
             Anim.pressable(this)
             setOnClickListener { renameDialog(v) }
@@ -324,7 +331,7 @@ class MainActivity : Activity() {
         pillRow.addView(ageText)
         pillRow.addView(Button(this).apply {
             text = "⟳"; textSize = 17f
-            setTextColor(Palette.TEXT); background = roundedBg(0xFF263645.toInt(), 12)
+            setTextColor(Palette.TEXT); background = getDrawable(R.drawable.bg_btn_plain)
             stateListAnimator = null
             layoutParams = LinearLayout.LayoutParams(dp(46), dp(42)).apply {
                 setMargins(dp(8), 0, 0, 0)
@@ -627,6 +634,9 @@ class MainActivity : Activity() {
      * Failures are silent — cached state + stale-age label stays on screen.
      */
     private fun maybeRefreshState(force: Boolean) {
+        // Every app open also makes sure Ford's vehicle images are cached
+        // for widgets/watch (throttled; no-op when fresh).
+        FordApi.ensureVehicleImagesAsync(this)
         if (!Store.signedIn(this) || loadingState) return
         val stale = Store.vehicles(this).filter { v ->
             val st = Store.state(this, v.vin)

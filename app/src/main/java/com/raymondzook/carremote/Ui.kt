@@ -63,7 +63,12 @@ object Anim {
     }
 }
 
-/** Subtle animated gradient background. */
+/**
+ * Liquid-glass backdrop (v2.6, matching widgets + Raymond's home
+ * screen): dark bronze-tinted gradient, woven dot texture showing
+ * through the translucent glass cards, slow-drifting bronze/blue
+ * glows, and glossy bubble highlights. Static when animations off.
+ */
 class AnimatedBgView(ctx: Context) : View(ctx) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var t = 0f
@@ -86,10 +91,53 @@ class AnimatedBgView(ctx: Context) : View(ctx) {
         val shift = w * 0.35f * t
         paint.shader = LinearGradient(
             -shift, 0f, w + shift, h,
-            intArrayOf(0xFF0B1016.toInt(), 0xFF12202E.toInt(), 0xFF0D1620.toInt(), 0xFF161226.toInt()),
+            intArrayOf(0xFF0C0A08.toInt(), 0xFF1A140D.toInt(), 0xFF0D141C.toInt(), 0xFF120E0A.toInt()),
             floatArrayOf(0f, 0.4f, 0.75f, 1f), Shader.TileMode.CLAMP
         )
         c.drawRect(0f, 0f, w, h, paint)
+        // Bronze + blue glows drifting under the glass.
+        paint.shader = android.graphics.RadialGradient(
+            w * (0.15f + 0.25f * t), h * 0.12f, w * 0.75f,
+            intArrayOf(0x40C98F45, 0x00C98F45), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
+        )
+        c.drawRect(0f, 0f, w, h, paint)
+        paint.shader = android.graphics.RadialGradient(
+            w * (0.9f - 0.2f * t), h * 0.85f, w * 0.8f,
+            intArrayOf(0x332F5D8A, 0x002F5D8A), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
+        )
+        c.drawRect(0f, 0f, w, h, paint)
+        paint.shader = null
+        // Woven texture: offset dot grid, like the wallpaper in his screenshot.
+        val step = 26f
+        paint.color = 0x14FFFFFF
+        var row = 0
+        var y = step / 2
+        while (y < h) {
+            var x = if (row % 2 == 0) step / 2 else step
+            while (x < w) {
+                c.drawCircle(x, y, 1.6f, paint)
+                x += step
+            }
+            y += step; row++
+        }
+        // Glossy bubbles.
+        for ((fx, fy, fr) in listOf(
+            Triple(0.86f, 0.06f, 0.045f), Triple(0.93f, 0.13f, 0.022f),
+            Triple(0.08f, 0.92f, 0.035f)
+        )) {
+            val cx = w * fx; val cy = h * fy; val r = w * fr
+            paint.shader = android.graphics.RadialGradient(
+                cx - r * 0.35f, cy - r * 0.35f, r * 1.4f,
+                intArrayOf(0x59FFFFFF, 0x14FFFFFF, 0x00FFFFFF),
+                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP
+            )
+            c.drawCircle(cx, cy, r, paint)
+            paint.shader = null
+            paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f
+            paint.color = 0x40E7BC8A
+            c.drawCircle(cx, cy, r, paint)
+            paint.style = Paint.Style.FILL
+        }
     }
 }
 
@@ -331,13 +379,15 @@ class ShimmerView(ctx: Context) : View(ctx) {
 }
 
 object Palette {
-    const val TEXT = 0xFFECEFF1.toInt()
-    const val MUTED = 0xFF90A4AE.toInt()
-    const val FAINT = 0xFF607D8B.toInt()
+    // Liquid-glass palette: cream/white text, bronze-muted secondary.
+    const val TEXT = 0xFFFFF8EC.toInt()
+    const val MUTED = 0xFFD8C3A5.toInt()
+    const val FAINT = 0xFFA98F6E.toInt()
     const val GREEN = 0xFF66BB6A.toInt()
     const val RED = 0xFFEF5350.toInt()
     const val AMBER = 0xFFFFCA28.toInt()
     const val BLUE = 0xFF4FC3F7.toInt()
-    const val CARD = 0xE61A2634.toInt()
+    const val BRONZE = 0xFFC98F45.toInt()
+    const val CARD = 0x801A140D.toInt()
     fun dp(ctx: Context, v: Int): Int = (v * ctx.resources.displayMetrics.density).toInt()
 }

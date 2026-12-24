@@ -127,11 +127,99 @@ object Store {
     fun vehicleImageFile(ctx: Context, vin: String): java.io.File =
         java.io.File(ctx.filesDir, "vehicle_${vin.takeLast(6)}.img")
 
-    fun vehicleBitmap(ctx: Context, vin: String): android.graphics.Bitmap? = try {
+    // Processed Ford-image cache (downscaled, light background keyed out).
+    private val bitmapCache = HashMap<String, Pair<Long, android.graphics.Bitmap>>()
+
+    /**
+     * Ford server image, ready for RemoteViews: decoded downscaled to
+     * [maxWidth] (full-size Ford renders can exceed the RemoteViews
+     * bitmap budget and silently fail to draw), with a near-white /
+     * light-neutral background flood-filled to transparent from the
+     * edges so the car sits directly on the liquid-glass widget body
+     * instead of a harsh white rectangle. Already-transparent Ford
+     * PNGs pass through untouched (flood fill only eats opaque
+     * light pixels connected to the border; white bodywork enclosed
+     * by the car's outline is preserved).
+     */
+    fun vehicleBitmap(
+        ctx: Context, vin: String, maxWidth: Int = 480
+    ): android.graphics.Bitmap? = try {
         val f = vehicleImageFile(ctx, vin)
-        if (f.exists() && f.length() > 0)
-            android.graphics.BitmapFactory.decodeFile(f.absolutePath) else null
+        if (!f.exists() || f.length() == 0L) null else {
+            val key = "$vin@$maxWidth"
+            val cached = bitmapCache[key]
+            if (cached != null && cached.first == f.lastModified()) cached.second else {
+                val bounds = android.graphics.BitmapFactory.Options().apply {
+                    inJustDecodeBounds = true
+                }
+                android.graphics.BitmapFactory.decodeFile(f.absolutePath, bounds)
+                var sample = 1
+                while (bounds.outWidth / (sample * 2) >= maxWidth) sample *= 2
+                val opts = android.graphics.BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                }
+                var bmp = android.graphics.BitmapFactory.decodeFile(f.absolutePath, opts)
+                if (bmp != null && bmp.width > maxWidth) {
+                    val h = (bmp.height * maxWidth / bmp.width).coerceAtLeast(1)
+                    bmp = android.graphics.Bitmap.createScaledBitmap(bmp, maxWidth, h, true)
+                }
+                val processed = bmp?.let { keyOutLightBackground(it) }
+                if (processed != null) bitmapCache[key] = f.lastModified() to processed
+                processed
+            }
+        }
     } catch (e: Exception) { null }
+
+    private fun keyOutLightBackground(src: android.graphics.Bitmap): android.graphics.Bitmap {
+        val w = src.width; val h = src.height
+        if (w == 0 || h == 0) return src
+        val px = IntArray(w * h)
+        src.getPixels(px, 0, w, 0, 0, w, h)
+        fun isLightBg(c: Int): Boolean {
+            val a = android.graphics.Color.alpha(c)
+            if (a < 16) return true
+            val r = android.graphics.Color.red(c)
+            val g = android.graphics.Color.green(c)
+            val b = android.graphics.Color.blue(c)
+            val max = maxOf(r, g, b); val min = minOf(r, g, b)
+            // Near-white, low saturation (studio backdrop), not paint/glass.
+            return min > 232 && max - min < 18
+        }
+        // Only key out if the border really is a light backdrop.
+        var borderLight = 0; var borderTotal = 0
+        for (x in 0 until w step 4) {
+            borderTotal += 2
+            if (isLightBg(px[x])) borderLight++
+            if (isLightBg(px[(h - 1) * w + x])) borderLight++
+        }
+        if (borderTotal == 0 || borderLight * 2 < borderTotal) return src
+        val seen = BooleanArray(w * h)
+        val stack = ArrayDeque<Int>()
+        fun seed(i: Int) { if (!seen[i] && isLightBg(px[i])) { seen[i] = true; stack.addLast(i) } }
+        for (x in 0 until w) { seed(x); seed((h - 1) * w + x) }
+        for (y in 0 until h) { seed(y * w); seed(y * w + w - 1) }
+        while (stack.isNotEmpty()) {
+            val i = stack.removeLast()
+            px[i] = 0 // transparent
+            val x = i % w; val y = i / w
+            if (x > 0) seed(i - 1)
+            if (x < w - 1) seed(i + 1)
+            if (y > 0) seed(i - w)
+            if (y < h - 1) seed(i + w)
+        }
+        return android.graphics.Bitmap.createBitmap(px, w, h, android.graphics.Bitmap.Config.ARGB_8888)
+    }
+
+    /** Ford-image download bookkeeping: last attempt + source URL per VIN. */
+    fun imageAttemptAt(ctx: Context, vin: String): Long =
+        prefs(ctx).getLong("img_try_$vin", 0)
+    fun imageSourceUrl(ctx: Context, vin: String): String? =
+        prefs(ctx).getString("img_url_$vin", null)
+    fun markImageAttempt(ctx: Context, vin: String, url: String) {
+        prefs(ctx).edit()
+            .putLong("img_try_$vin", System.currentTimeMillis())
+            .putString("img_url_$vin", url).apply()
+    }
 
     fun rename(ctx: Context, vin: String, label: String) {
         val list = vehicles(ctx).map { if (it.vin == vin) it.copy(label = label) else it }

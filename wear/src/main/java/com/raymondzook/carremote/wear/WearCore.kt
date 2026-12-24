@@ -84,6 +84,16 @@ object WearStore {
 
     fun defaultStartVehicle(ctx: Context): WearVehicle? =
         vehicles(ctx).firstOrNull { it.canStart }
+
+    /** Ford server image synced from the phone (Data Layer Asset). */
+    fun vehicleImageFile(ctx: Context, vin: String): java.io.File =
+        java.io.File(ctx.filesDir, "vehicle_${vin.takeLast(6)}.png")
+
+    fun vehicleBitmap(ctx: Context, vin: String): android.graphics.Bitmap? = try {
+        val f = vehicleImageFile(ctx, vin)
+        if (f.exists() && f.length() > 0)
+            android.graphics.BitmapFactory.decodeFile(f.absolutePath) else null
+    } catch (e: Exception) { null }
 }
 
 object WearRelay {

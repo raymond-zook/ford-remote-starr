@@ -245,24 +245,81 @@ object FordApi {
         }
         if (vehicles.isEmpty()) throw ApiException("Ford garage returned no vehicles for this account.")
         Store.saveVehicles(ctx, vehicles)
-        // Best-effort: cache Ford's own vehicle image for in-app/widget use.
-        // Offline/failure just leaves the traced vector art as fallback.
+        // Ford's own vehicle image (profile.vehicleImage) is the primary
+        // art on widgets/watch; cache it now (sign-in / garage refresh).
+        ensureVehicleImages(ctx, vehicles)
+        return vehicles
+    }
+
+    private val imageIo = java.util.concurrent.Executors.newSingleThreadExecutor()
+    @Volatile private var imageFetchInFlight = false
+
+    /**
+     * Download/cache Ford's vehicle image per car when missing, stale
+     * (>7 days), or the source URL changed. Failed attempts retry at
+     * most every 6h. Blocking — call off the main thread, or use
+     * [ensureVehicleImagesAsync]. Returns true if any image changed.
+     * Never throws; fallback art covers failures.
+     */
+    fun ensureVehicleImages(ctx: Context, vehicles: List<Vehicle>): Boolean {
+        var changed = false
+        val now = System.currentTimeMillis()
         for (v in vehicles) {
-            if (v.imageUrl.startsWith("http")) {
-                try {
-                    val conn = URL(v.imageUrl).openConnection() as HttpURLConnection
-                    conn.connectTimeout = 15000; conn.readTimeout = 20000
-                    conn.setRequestProperty("user-agent", UA)
-                    if (conn.responseCode in 200..299) {
-                        val bytes = conn.inputStream.use { it.readBytes() }
-                        if (bytes.isNotEmpty() && bytes.size < 4_000_000)
-                            Store.vehicleImageFile(ctx, v.vin).writeBytes(bytes)
+            if (!v.imageUrl.startsWith("http")) continue
+            val file = Store.vehicleImageFile(ctx, v.vin)
+            val have = file.exists() && file.length() > 0
+            val urlChanged = Store.imageSourceUrl(ctx, v.vin) != v.imageUrl
+            val stale = have && now - file.lastModified() > 7 * 24 * 3600_000L
+            if (have && !urlChanged && !stale) continue
+            if (!have && !urlChanged &&
+                now - Store.imageAttemptAt(ctx, v.vin) < 6 * 3600_000L
+            ) continue
+            Store.markImageAttempt(ctx, v.vin, v.imageUrl)
+            try {
+                val conn = URL(v.imageUrl).openConnection() as HttpURLConnection
+                conn.connectTimeout = 15000; conn.readTimeout = 20000
+                conn.instanceFollowRedirects = true
+                conn.setRequestProperty("user-agent", UA)
+                if (conn.responseCode in 200..299) {
+                    val bytes = conn.inputStream.use { it.readBytes() }
+                    // Validate it really decodes as an image before caching.
+                    val bounds = android.graphics.BitmapFactory.Options().apply {
+                        inJustDecodeBounds = true
                     }
-                    conn.disconnect()
-                } catch (e: Exception) { /* vector fallback */ }
+                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+                    if (bytes.isNotEmpty() && bytes.size < 4_000_000 && bounds.outWidth > 0) {
+                        val tmp = java.io.File(file.parentFile, file.name + ".tmp")
+                        tmp.writeBytes(bytes)
+                        if (tmp.renameTo(file)) changed = true else tmp.delete()
+                    }
+                }
+                conn.disconnect()
+            } catch (e: Exception) { /* sketch/vector fallback */ }
+        }
+        return changed
+    }
+
+    /**
+     * Fire-and-forget image check for app-open / widget-update paths:
+     * throttled inside [ensureVehicleImages], single-flight, and on a
+     * fresh download redraws widgets + republishes to the watch.
+     * Widget rendering itself never waits on the network.
+     */
+    fun ensureVehicleImagesAsync(ctx: Context) {
+        val app = ctx.applicationContext
+        val vehicles = Store.vehicles(app)
+        if (vehicles.none { it.imageUrl.startsWith("http") } || imageFetchInFlight) return
+        imageFetchInFlight = true
+        imageIo.execute {
+            try {
+                if (ensureVehicleImages(app, vehicles)) {
+                    Widgets.updateAll(app)
+                    try { WearSync.publish(app) } catch (e: Exception) { }
+                }
+            } finally {
+                imageFetchInFlight = false
             }
         }
-        return vehicles
     }
 
     private const val SNAPSHOT_BODY =
