@@ -70,19 +70,30 @@ object WearSync {
         publish(ctx)
     }
 
-    /** Watch asked for fresh state: publish cache, and fetch if stale (>60s). */
+    @Volatile private var syncFetchInFlight = false
+
+    /**
+     * Watch app opened and asked for fresh state: publish cache instantly,
+     * then fetch every car fresh (3s debounce only, matching phone app-open
+     * refresh; in-flight guard prevents duplicate requests).
+     */
     fun handleSyncRequest(ctx: Context) {
         publish(ctx)
-        if (!Store.signedIn(ctx)) return
+        if (!Store.signedIn(ctx) || syncFetchInFlight) return
+        syncFetchInFlight = true
         io.execute {
-            var fetched = false
-            for (v in Store.vehicles(ctx)) {
-                val st = Store.state(ctx, v.vin)
-                if (st == null || System.currentTimeMillis() - st.fetchedAt > 60_000) {
-                    try { FordApi.fetchState(ctx, v); fetched = true } catch (e: Exception) { }
+            try {
+                var fetched = false
+                for (v in Store.vehicles(ctx)) {
+                    val st = Store.state(ctx, v.vin)
+                    if (st == null || System.currentTimeMillis() - st.fetchedAt > 3_000) {
+                        try { FordApi.fetchState(ctx, v); fetched = true } catch (e: Exception) { }
+                    }
                 }
+                if (fetched) Surfaces.refresh(ctx, publishWear = true)
+            } finally {
+                syncFetchInFlight = false
             }
-            if (fetched) Surfaces.refresh(ctx, publishWear = true)
         }
     }
 }

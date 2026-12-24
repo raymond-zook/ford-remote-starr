@@ -222,20 +222,46 @@ object FordApi {
                     model.isNotBlank() -> model
                     else -> "Vehicle ${vin.takeLast(4)}"
                 }
+                val colorName = o.optString("color")
+                val paint = profile?.optString("paintDescription") ?: ""
+                val imageUrl = (profile?.optString("vehicleImage") ?: "")
+                    .ifBlank { o.optString("vehicleImage") }
+                val detailFull = listOf(detail, paint.ifBlank { colorName })
+                    .filter { it.isNotBlank() }.joinToString(" · ")
                 vehicles.add(
                     Vehicle(
                         vin = vin,
                         label = existing[vin]?.label ?: defaultLabel,
-                        detail = detail.ifBlank { vin },
+                        detail = detailFull.ifBlank { detail.ifBlank { vin } },
                         remoteStartCap = caps?.optString("remoteStart") ?: "",
                         remoteLockCap = caps?.optString("remoteLock") ?: "",
-                        authStatus = o.optString("userAuthStatus")
+                        authStatus = o.optString("userAuthStatus"),
+                        colorName = colorName,
+                        paintDescription = paint,
+                        imageUrl = imageUrl
                     )
                 )
             }
         }
         if (vehicles.isEmpty()) throw ApiException("Ford garage returned no vehicles for this account.")
         Store.saveVehicles(ctx, vehicles)
+        // Best-effort: cache Ford's own vehicle image for in-app/widget use.
+        // Offline/failure just leaves the traced vector art as fallback.
+        for (v in vehicles) {
+            if (v.imageUrl.startsWith("http")) {
+                try {
+                    val conn = URL(v.imageUrl).openConnection() as HttpURLConnection
+                    conn.connectTimeout = 15000; conn.readTimeout = 20000
+                    conn.setRequestProperty("user-agent", UA)
+                    if (conn.responseCode in 200..299) {
+                        val bytes = conn.inputStream.use { it.readBytes() }
+                        if (bytes.isNotEmpty() && bytes.size < 4_000_000)
+                            Store.vehicleImageFile(ctx, v.vin).writeBytes(bytes)
+                    }
+                    conn.disconnect()
+                } catch (e: Exception) { /* vector fallback */ }
+            }
+        }
         return vehicles
     }
 

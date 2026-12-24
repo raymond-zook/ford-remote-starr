@@ -12,7 +12,7 @@
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
         <activity android:name=".LoginActivity" android:exported="false" />
-        <activity android:name=".QuickStartConfigActivity" android:exported="true" android:label="Quick-start car">
+        <activity android:name=".WidgetConfigActivity" android:exported="true" android:label="Choose car">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
         </activity>
         <!-- No-UI entry point for Modes and Routines shortcuts. -->

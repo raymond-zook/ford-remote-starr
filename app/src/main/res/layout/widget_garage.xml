@@ -7,7 +7,7 @@
         <ImageView android:id="@+id/g1_img" android:layout_width="64dp" android:layout_height="28dp" android:src="@drawable/ic_car_escape" android:contentDescription="First car"/>
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingLeft="8dp">
             <TextView android:id="@+id/g1_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Escape" android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold"/>
-            <TextView android:id="@+id/g1_state" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="—" android:textColor="#B0BEC5" android:textSize="12sp"/>
+            <TextView android:id="@+id/g1_state" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="—" android:textColor="#D8C3A5" android:textSize="12sp"/>
         </LinearLayout>
         <TextView android:id="@+id/g1_pill" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="● Off" android:textColor="#FFFFFF" android:textSize="12sp" android:background="@drawable/bg_pill_off" android:paddingLeft="10dp" android:paddingRight="10dp" android:paddingTop="3dp" android:paddingBottom="3dp"/>
         <TextView android:id="@+id/g1_action" android:layout_width="72dp" android:layout_height="46dp" android:layout_marginLeft="8dp" android:text="▶ Start" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" android:gravity="center" android:background="@drawable/bg_btn_start"/>
@@ -16,15 +16,15 @@
         <ImageView android:id="@+id/g2_img" android:layout_width="64dp" android:layout_height="28dp" android:src="@drawable/ic_car_mustang" android:contentDescription="Second car"/>
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingLeft="8dp">
             <TextView android:id="@+id/g2_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Mustang" android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold"/>
-            <TextView android:id="@+id/g2_state" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="—" android:textColor="#B0BEC5" android:textSize="12sp"/>
+            <TextView android:id="@+id/g2_state" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="—" android:textColor="#D8C3A5" android:textSize="12sp"/>
         </LinearLayout>
         <TextView android:id="@+id/g2_pill" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="● Off" android:textColor="#FFFFFF" android:textSize="12sp" android:background="@drawable/bg_pill_off" android:paddingLeft="10dp" android:paddingRight="10dp" android:paddingTop="3dp" android:paddingBottom="3dp"/>
         <TextView android:id="@+id/g2_action" android:layout_width="72dp" android:layout_height="46dp" android:layout_marginLeft="8dp" android:text="▶ Start" android:textColor="#FFFFFF" android:textSize="14sp" android:textStyle="bold" android:gravity="center" android:background="@drawable/bg_btn_start"/>
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="8dp">
         <ImageView android:id="@+id/g_spinner" android:layout_width="20dp" android:layout_height="20dp" android:visibility="gone" android:contentDescription="Working"/>
-        <TextView android:id="@+id/g_feedback" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="" android:textColor="#BBDEFB" android:textSize="12sp" android:paddingLeft="6dp"/>
+        <TextView android:id="@+id/g_feedback" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="" android:textColor="#E8D5B5" android:textSize="12sp" android:paddingLeft="6dp"/>
         <TextView android:id="@+id/g_refresh" android:layout_width="44dp" android:layout_height="44dp" android:text="⟳" android:textColor="#FFFFFF" android:textSize="20sp" android:gravity="center" android:background="@drawable/bg_btn_plain" android:contentDescription="Refresh state"/>
     </LinearLayout>
-    <TextView android:id="@+id/g_age" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textColor="#78909C" android:textSize="11sp"/>
+    <TextView android:id="@+id/g_age" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textColor="#A98F6E" android:textSize="11sp"/>
 </LinearLayout>

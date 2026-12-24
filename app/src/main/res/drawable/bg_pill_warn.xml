@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
-    <corners android:radius="999dp"/><solid android:color="#5D4037"/>
-    <stroke android:width="1dp" android:color="#55FFFFFF"/>
-</shape>
+<!-- Bronze/copper glass: metallic gradient rim, dark translucent body, top gloss. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <corners android:radius="999dp"/>
+            <gradient android:startColor="#F0C08A" android:centerColor="#9C6B30" android:endColor="#5C3A17" android:angle="315"/>
+        </shape>
+    </item>
+    <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
+        <shape android:shape="rectangle">
+            <corners android:radius="997dp"/>
+            <gradient android:startColor="#E66B4A1E" android:centerColor="#E64A3012" android:endColor="#E62E1D0A" android:angle="315"/>
+        </shape>
+    </item>
+</layer-list>

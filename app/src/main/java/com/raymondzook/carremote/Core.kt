@@ -115,7 +115,13 @@ object Shortcuts {
                 ShortcutInfo.Builder(ctx, id)
                     .setShortLabel(label)
                     .setLongLabel(label)
-                    .setIcon(Icon.createWithResource(ctx, R.drawable.ic_power))
+                    .setIcon(
+                        Icon.createWithResource(
+                            ctx,
+                            if (carLabel.contains("Mustang", true)) R.drawable.ic_car_mustang
+                            else R.drawable.ic_car_escape
+                        )
+                    )
                     .setIntent(intent)
                     .setRank(shortcuts.size)
                     .build()
@@ -430,7 +436,7 @@ abstract class CarTileService(private val labelHint: String) : TileService() {
             label = vehicle?.label ?: labelHint
             icon = Icon.createWithResource(
                 this@CarTileService,
-                if (labelHint.equals("Mustang", true)) R.drawable.ic_car_mustang else R.drawable.ic_car_escape
+                if (labelHint.equals("Mustang", true)) R.drawable.ic_tile_mustang else R.drawable.ic_tile_escape
             )
             val sending = vehicle != null && CommandService.isInFlight(vehicle.vin)
             when {

@@ -19,7 +19,13 @@ data class Vehicle(
     val detail: String,
     val remoteStartCap: String,
     val remoteLockCap: String,
-    val authStatus: String
+    val authStatus: String,
+    // Ford garage payload (pyfordpass GarageVehicle/VehicleProfile):
+    // top-level "color" (marketing colour name), profile.paintDescription,
+    // profile.vehicleImage (URL of Ford's marketing image for this car).
+    val colorName: String = "",
+    val paintDescription: String = "",
+    val imageUrl: String = ""
 ) {
     val canRemoteStart: Boolean get() = remoteStartCap.equals("Display", true) || remoteStartCap.equals("true", true)
     val canRemoteLock: Boolean get() = remoteLockCap.equals("Display", true) || remoteLockCap.equals("true", true)
@@ -94,6 +100,7 @@ object Store {
             arr.put(JSONObject().apply {
                 put("vin", v.vin); put("label", v.label); put("detail", v.detail)
                 put("rs", v.remoteStartCap); put("rl", v.remoteLockCap); put("auth", v.authStatus)
+                put("color", v.colorName); put("paint", v.paintDescription); put("img", v.imageUrl)
             })
         }
         prefs(ctx).edit().putString("vehicles", arr.toString()).apply()
@@ -107,13 +114,24 @@ object Store {
                 val o = arr.getJSONObject(i)
                 Vehicle(
                     o.optString("vin"), o.optString("label"), o.optString("detail"),
-                    o.optString("rs"), o.optString("rl"), o.optString("auth")
+                    o.optString("rs"), o.optString("rl"), o.optString("auth"),
+                    o.optString("color"), o.optString("paint"), o.optString("img")
                 )
             }.filter { it.vin.isNotBlank() }
         } catch (e: Exception) {
             emptyList()
         }
     }
+
+    /** Cached Ford marketing image (profile.vehicleImage) per vehicle. */
+    fun vehicleImageFile(ctx: Context, vin: String): java.io.File =
+        java.io.File(ctx.filesDir, "vehicle_${vin.takeLast(6)}.img")
+
+    fun vehicleBitmap(ctx: Context, vin: String): android.graphics.Bitmap? = try {
+        val f = vehicleImageFile(ctx, vin)
+        if (f.exists() && f.length() > 0)
+            android.graphics.BitmapFactory.decodeFile(f.absolutePath) else null
+    } catch (e: Exception) { null }
 
     fun rename(ctx: Context, vin: String, label: String) {
         val list = vehicles(ctx).map { if (it.vin == vin) it.copy(label = label) else it }
@@ -198,12 +216,20 @@ object Store {
         prefs(ctx).edit().remove("phase_$vin").apply()
     }
 
-    // ---- v2: quick-start widget car choice per widget id ----
-    fun setQuickWidgetVin(ctx: Context, widgetId: Int, vin: String) {
-        prefs(ctx).edit().putString("quick_widget_$widgetId", vin).apply()
+    // ---- per-widget car choice (single-car widgets, chosen on add) ----
+    fun setWidgetVin(ctx: Context, widgetId: Int, vin: String) {
+        prefs(ctx).edit().putString("widget_car_$widgetId", vin).apply()
     }
-    fun quickWidgetVin(ctx: Context, widgetId: Int): String? =
-        prefs(ctx).getString("quick_widget_$widgetId", null)
+    fun widgetVin(ctx: Context, widgetId: Int): String? =
+        prefs(ctx).getString("widget_car_$widgetId", null)
+            ?: prefs(ctx).getString("quick_widget_$widgetId", null)
+    fun clearWidgetVin(ctx: Context, widgetId: Int) {
+        prefs(ctx).edit()
+            .remove("widget_car_$widgetId").remove("quick_widget_$widgetId").apply()
+    }
+    fun setQuickWidgetVin(ctx: Context, widgetId: Int, vin: String) =
+        setWidgetVin(ctx, widgetId, vin)
+    fun quickWidgetVin(ctx: Context, widgetId: Int): String? = widgetVin(ctx, widgetId)
 
     fun defaultStartVehicle(ctx: Context): Vehicle? =
         vehicles(ctx).firstOrNull { it.canRemoteStart }

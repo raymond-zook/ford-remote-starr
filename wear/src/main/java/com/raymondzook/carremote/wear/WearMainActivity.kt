@@ -299,6 +299,18 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
             root.addView(text(v.label, 20f, bold = true))
         }
 
+        // Traced sketch art for the selected car (blue Escape / red Mustang).
+        root.addView(android.widget.ImageView(this).apply {
+            setImageResource(
+                if (v.label.contains("Mustang", true)) R.drawable.ic_car_mustang
+                else R.drawable.ic_car_escape
+            )
+            layoutParams = LinearLayout.LayoutParams(190, 79).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+            }
+            contentDescription = v.label
+        })
+
         val stateText = when {
             v.running && v.remoteStartActive -> "● Running · remote start"
             v.running -> "● Running"

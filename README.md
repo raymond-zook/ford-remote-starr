@@ -134,10 +134,12 @@ Everything parses defensively: missing = "—", never fabricated.
 
 Refresh (minimal Ford traffic — **no continuous background polling**,
 account-lock risk): cache-first rendering with age label (stale styling
-after 30 min); on app open at most once/60 s per car; manual ⟳ forces;
+after 30 min); **every time the phone app opens/foregrounds** (all cars,
+3 s debounce + in-flight guard only); manual ⟳ forces;
 after every command (the confirmation polling snapshots already update
 the cache, plus one final snapshot); widget ⟳ throttled to 30 s/car;
-watch sync fetches only if cache is >60 s old. Widgets use
+watch app opening likewise requests a fresh fetch from the phone
+(same 3 s debounce). Widgets use
 `updatePeriodMillis=0` and redraw from cache on state/command changes
 and a 30 s countdown tick while a car is remote-started.
 

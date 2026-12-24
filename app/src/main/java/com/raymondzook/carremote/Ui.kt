@@ -92,77 +92,40 @@ class AnimatedBgView(ctx: Context) : View(ctx) {
 }
 
 /**
- * Custom Canvas car silhouettes: boxy Escape SUV vs low Mustang coupe.
- * Drawn in a 240x96 design space, scaled to fit.
+ * Car art: Ford's own cached vehicle image (profile.vehicleImage) when
+ * available, else the traced sketch vector for the model — blue 2020
+ * Escape SE Sport Hybrid (flush rails, split-5-spoke) / Race Red 2020
+ * Mustang GT fastback (tri-bar tail, 5.0 badge). Same vectors drive
+ * widgets, Wear and shortcuts; QS tiles use white silhouettes.
+ * Body colors are single fills in ic_car_escape/ic_car_mustang.xml.
  */
-class CarView(ctx: Context, private val mustang: Boolean) : View(ctx) {
+class CarView(ctx: Context, private val mustang: Boolean, private val vin: String = "") : View(ctx) {
     var running: Boolean = false
         set(v) { field = v; invalidate() }
-    private val body = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val glass = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF9FD8F2.toInt() }
-    private val dark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0A0E13.toInt() }
-    private val hub = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFB0BEC5.toInt() }
-    private val light = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFF59D.toInt() }
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    private val art by lazy {
+        context.getDrawable(if (mustang) R.drawable.ic_car_mustang else R.drawable.ic_car_escape)
+    }
+    private val fordImage by lazy {
+        if (vin.isBlank()) null else Store.vehicleBitmap(context, vin)
+    }
 
     override fun onDraw(c: Canvas) {
-        val s = min(width / 240f, height / 96f)
-        c.save()
-        c.translate((width - 240f * s) / 2, (height - 96f * s) / 2)
-        c.scale(s, s)
         if (running) {
             glow.color = 0x334FC3F7
-            c.drawOval(RectF(8f, 74f, 232f, 94f), glow)
+            c.drawOval(RectF(width * 0.04f, height * 0.78f, width * 0.96f, height * 0.98f), glow)
         }
-        body.shader = LinearGradient(
-            0f, 10f, 0f, 80f,
-            if (mustang) intArrayOf(0xFFE53935.toInt(), 0xFF7F1414.toInt())
-            else intArrayOf(0xFF42A5F5.toInt(), 0xFF14456E.toInt()),
-            null, Shader.TileMode.CLAMP
-        )
-        val p = Path()
-        val win = Path()
-        if (mustang) {
-            // Low fastback coupe.
-            p.moveTo(6f, 72f); p.lineTo(10f, 58f); p.quadTo(12f, 50f, 30f, 47f)
-            p.lineTo(66f, 42f); p.quadTo(92f, 24f, 122f, 22f)
-            p.quadTo(158f, 22f, 184f, 40f); p.lineTo(222f, 50f)
-            p.quadTo(234f, 54f, 234f, 66f); p.lineTo(233f, 72f)
-            p.lineTo(202f, 72f); p.arcTo(RectF(160f, 52f, 202f, 84f), 0f, -180f)
-            p.lineTo(84f, 72f); p.arcTo(RectF(42f, 52f, 84f, 84f), 0f, -180f)
-            p.close()
-            win.moveTo(84f, 41f); win.quadTo(104f, 27f, 122f, 26f)
-            win.quadTo(146f, 26f, 166f, 41f); win.close()
+        val bmp = fordImage
+        if (bmp != null) {
+            val s = min(width.toFloat() / bmp.width, height.toFloat() / bmp.height)
+            val w = bmp.width * s; val h = bmp.height * s
+            c.drawBitmap(bmp, null,
+                RectF((width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2), bmpPaint)
         } else {
-            // Upright SUV.
-            p.moveTo(8f, 72f); p.lineTo(12f, 52f); p.quadTo(14f, 43f, 28f, 41f)
-            p.lineTo(48f, 38f); p.lineTo(62f, 18f); p.quadTo(65f, 12f, 76f, 12f)
-            p.lineTo(158f, 12f); p.quadTo(170f, 12f, 178f, 20f)
-            p.lineTo(198f, 38f); p.lineTo(220f, 44f)
-            p.quadTo(232f, 47f, 232f, 60f); p.lineTo(231f, 72f)
-            p.lineTo(204f, 72f); p.arcTo(RectF(162f, 52f, 204f, 84f), 0f, -180f)
-            p.lineTo(86f, 72f); p.arcTo(RectF(44f, 52f, 86f, 84f), 0f, -180f)
-            p.close()
-            win.moveTo(70f, 36f); win.lineTo(80f, 19f); win.lineTo(112f, 19f)
-            win.lineTo(112f, 36f); win.close()
-            win.moveTo(119f, 36f); win.lineTo(119f, 19f); win.lineTo(154f, 19f)
-            win.quadTo(162f, 19f, 168f, 26f); win.lineTo(178f, 36f); win.close()
+            art?.setBounds(0, 0, width, height)
+            art?.draw(c)
         }
-        c.drawPath(p, body)
-        c.drawPath(win, glass)
-        // Headlight / taillight
-        c.drawRoundRect(RectF(222f, 52f, 232f, 58f), 3f, 3f, light)
-        val tail = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFF5252.toInt() }
-        c.drawRoundRect(RectF(8f, 52f, 17f, 58f), 3f, 3f, tail)
-        // Wheels
-        val wheelY = 72f
-        val wheels = if (mustang) listOf(63f, 181f) else listOf(65f, 183f)
-        for (x in wheels) {
-            c.drawCircle(x, wheelY, 17f, dark)
-            c.drawCircle(x, wheelY, 8f, hub)
-            c.drawCircle(x, wheelY, 3f, dark)
-        }
-        c.restore()
     }
 }
 

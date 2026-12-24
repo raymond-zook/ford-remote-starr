@@ -89,9 +89,27 @@ object Widgets {
             ?: vehicles.getOrNull(index)
     }
 
+    /** Car chosen for this widget on add; null = not chosen / car gone. */
+    fun configuredVehicle(ctx: Context, widgetId: Int): Vehicle? {
+        val vin = Store.widgetVin(ctx, widgetId) ?: return null
+        return Store.vehicles(ctx).firstOrNull { it.vin == vin }
+    }
+
+    private fun configIntent(ctx: Context, widgetId: Int): PendingIntent =
+        PendingIntent.getActivity(
+            ctx, 9000 + widgetId,
+            Intent(ctx, WidgetConfigActivity::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
     fun build(ctx: Context, cls: Class<*>, widgetId: Int): RemoteViews = when (cls) {
-        EscapeWidget::class.java -> carWidget(ctx, vehicleFor(ctx, "Escape", 0), true)
-        MustangWidget::class.java -> carWidget(ctx, vehicleFor(ctx, "Mustang", 1), false)
+        // Single-car widgets control ONLY the car picked when placed
+        // (reconfigurable by long-press). No pick = "pick a car" state,
+        // never a guessed car. Garage is multi-car: no config.
+        EscapeWidget::class.java, MustangWidget::class.java ->
+            carWidget(ctx, configuredVehicle(ctx, widgetId), widgetId)
         GarageWidget::class.java -> garageWidget(ctx)
         else -> quickWidget(ctx, widgetId)
     }
@@ -207,24 +225,33 @@ object Widgets {
         return parts.joinToString(" · ")
     }
 
+
+    /** Ford's cached vehicle image when available, else traced vector. */
+    private fun setCarImage(rv: RemoteViews, id: Int, vehicle: Vehicle?, mustang: Boolean) {
+        val bmp = vehicle?.let { Store.vehicleBitmap(rvContext, it.vin) }
+        if (bmp != null) rv.setImageViewBitmap(id, bmp)
+        else rv.setImageViewResource(
+            id, if (mustang) R.drawable.ic_car_mustang else R.drawable.ic_car_escape
+        )
+    }
+
     // ---------- per-car control widget ----------
-    private fun carWidget(ctx: Context, vehicle: Vehicle?, escape: Boolean): RemoteViews {
+    private fun carWidget(ctx: Context, vehicle: Vehicle?, widgetId: Int): RemoteViews {
         rvContext = ctx
         val rv = RemoteViews(ctx.packageName, R.layout.widget_car)
+        val mustang = vehicle?.detail?.contains("Mustang", true) == true ||
+            vehicle?.label?.contains("Mustang", true) == true
         rv.setInt(
             R.id.w_root, "setBackgroundResource",
-            if (escape) R.drawable.bg_widget_escape else R.drawable.bg_widget_mustang
+            if (mustang) R.drawable.bg_widget_mustang else R.drawable.bg_widget_escape
         )
-        rv.setImageViewResource(
-            R.id.w_car_img,
-            if (escape) R.drawable.ic_car_escape else R.drawable.ic_car_mustang
-        )
+        setCarImage(rv, R.id.w_car_img, vehicle, mustang)
         val st = vehicle?.let { Store.state(ctx, it.vin) }
-        rv.setTextViewText(R.id.w_name, vehicle?.label ?: if (escape) "Escape" else "Mustang")
+        rv.setTextViewText(R.id.w_name, vehicle?.label ?: "Pick a car")
         pill(rv, R.id.w_pill, vehicle, st)
         rv.setTextViewText(
             R.id.w_state,
-            if (vehicle == null) "Open Car Remote and sign in" else stateLine(st)
+            if (vehicle == null) "Tap to choose which car this widget controls" else stateLine(st)
         )
         if (st?.remoteStartActive == true) {
             rv.setViewVisibility(R.id.w_countdown, View.VISIBLE)
@@ -244,8 +271,11 @@ object Widgets {
         rv.setTextViewText(R.id.w_age, st?.let { Fmt.age(it.fetchedAt) } ?: "")
 
         val vin = vehicle?.vin ?: ""
-        val base = if (escape) 1000 else 2000
-        rv.setOnClickPendingIntent(R.id.w_root, openApp(ctx, base))
+        val base = 10000 + widgetId * 10
+        rv.setOnClickPendingIntent(
+            R.id.w_root,
+            if (vehicle == null) configIntent(ctx, widgetId) else openApp(ctx, base)
+        )
         rv.setOnClickPendingIntent(R.id.w_refresh, action(ctx, vin, "refresh", base + 1))
         // Capability gating: unsupported actions are not shown at all.
         val canStart = vehicle?.canRemoteStart == true
@@ -292,7 +322,7 @@ object Widgets {
             if (st != null) oldest = minOf(oldest ?: st.fetchedAt, st.fetchedAt)
             val body = ids[i][0]; val img = ids[i][1]; val name = ids[i][2]
             val state = ids[i][3]; val pillId = ids[i][4]; val act = ids[i][5]
-            rv.setImageViewResource(img, if (i == 0) R.drawable.ic_car_escape else R.drawable.ic_car_mustang)
+            setCarImage(rv, img, vehicle, mustang = i != 0)
             rv.setTextViewText(name, vehicle?.label ?: if (i == 0) "Escape" else "Mustang")
             rv.setTextViewText(
                 state,
@@ -346,22 +376,38 @@ object Widgets {
     private fun quickWidget(ctx: Context, widgetId: Int): RemoteViews {
         rvContext = ctx
         val rv = RemoteViews(ctx.packageName, R.layout.widget_quick)
-        val chosen = Store.quickWidgetVin(ctx, widgetId)
-        val vehicle = Store.vehicles(ctx).firstOrNull { it.vin == chosen && it.canRemoteStart }
-            ?: Store.defaultStartVehicle(ctx)
+        val vehicle = configuredVehicle(ctx, widgetId)
         val st = vehicle?.let { Store.state(ctx, it.vin) }
         val mustang = vehicle?.detail?.contains("Mustang", true) == true ||
             vehicle?.label?.contains("Mustang", true) == true
-        rv.setImageViewResource(
-            R.id.q_img, if (mustang) R.drawable.ic_car_mustang else R.drawable.ic_car_escape
-        )
+        setCarImage(rv, R.id.q_img, vehicle, mustang)
         rv.setTextViewText(R.id.q_name, vehicle?.label ?: "No car")
         pill(rv, R.id.q_pill, vehicle, st)
         if (vehicle == null) {
-            rv.setTextViewText(R.id.q_big, "No remote-start car")
+            rv.setTextViewText(R.id.q_name, "Pick a car")
+            rv.setTextViewText(R.id.q_big, "Choose car")
             rv.setInt(R.id.q_big, "setBackgroundResource", R.drawable.bg_btn_plain)
-            rv.setOnClickPendingIntent(R.id.q_big, openApp(ctx, 4000 + widgetId))
-            rv.setTextViewText(R.id.q_state, "Open Car Remote — no car reports remote start.")
+            rv.setOnClickPendingIntent(R.id.q_big, configIntent(ctx, widgetId))
+            rv.setTextViewText(R.id.q_state, "Tap to choose which car this widget controls.")
+        } else if (!vehicle.canRemoteStart) {
+            // Chosen car has no remote start: lock toggle if supported.
+            val locked = st?.lockState == "LOCKED"
+            rv.setTextViewText(
+                R.id.q_big,
+                if (vehicle.canRemoteLock) (if (locked) "Unlock" else "Lock")
+                else "No remote features"
+            )
+            rv.setInt(R.id.q_big, "setBackgroundResource", R.drawable.bg_btn_lock)
+            rv.setOnClickPendingIntent(
+                R.id.q_big,
+                if (vehicle.canRemoteLock)
+                    action(ctx, vehicle.vin, if (locked) "unlock" else "lock", 4000 + widgetId)
+                else configIntent(ctx, widgetId)
+            )
+            rv.setTextViewText(R.id.q_state, "Remote start not available for this car.")
+            rv.setOnClickPendingIntent(
+                R.id.q_refresh, action(ctx, vehicle.vin, "refresh", 4100 + widgetId)
+            )
         } else {
             val running = st?.running == true
             rv.setTextViewText(
@@ -407,6 +453,9 @@ abstract class BaseWidget : AppWidgetProvider() {
         for (id in ids) {
             try { mgr.updateAppWidget(id, Widgets.build(ctx, javaClass, id)) } catch (e: Exception) { }
         }
+    }
+    override fun onDeleted(ctx: Context, ids: IntArray) {
+        for (id in ids) Store.clearWidgetVin(ctx, id)
     }
     override fun onAppWidgetOptionsChanged(
         ctx: Context, mgr: AppWidgetManager, id: Int, newOptions: Bundle?
@@ -459,62 +508,95 @@ class WidgetActionReceiver : BroadcastReceiver() {
 }
 
 /** Choose which supported car the quick-start widget controls. */
-class QuickStartConfigActivity : Activity() {
+/**
+ * Opens the FIRST time a single-car widget (Escape / Mustang /
+ * Quick-start) is placed, and again on long-press reconfigure:
+ * pick which car THIS widget controls. Stored per appWidgetId.
+ * Garage (multi-car) widget has no config. Back = cancel placement.
+ */
+class WidgetConfigActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setResult(RESULT_CANCELED)
         val widgetId = intent?.extras?.getInt(
             AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID
         ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+        fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 48, 48, 48)
-            setBackgroundColor(0xFF101418.toInt())
+            setPadding(dp(22), dp(28), dp(22), dp(28))
+            setBackgroundColor(0xFF0D0B09.toInt())
         }
         root.addView(TextView(this).apply {
-            text = "Quick-start car"
-            textSize = 24f; setTextColor(0xFFECEFF1.toInt())
+            text = "Which car should this widget control?"
+            textSize = 23f; setTextColor(0xFFFFFFFF.toInt())
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
         })
-        val supported = Store.vehicles(this).filter { it.canRemoteStart }
-        if (supported.isEmpty()) {
+        root.addView(TextView(this).apply {
+            text = "You can change this later: long-press the widget → reconfigure."
+            textSize = 14f; setTextColor(0xFFC9A87C.toInt()); setPadding(0, dp(6), 0, dp(14))
+        })
+        val vehicles = Store.vehicles(this)
+        if (vehicles.isEmpty()) {
             root.addView(TextView(this).apply {
-                text = "No car currently reports remote-start capability. " +
-                    "The widget will show state only until one does (refresh the garage in Car Remote after activating)."
-                textSize = 16f; setTextColor(0xFFFFCC80.toInt()); setPadding(0, 24, 0, 24)
+                text = "No cars loaded yet. Open Car Remote, sign in to Ford and " +
+                    "refresh the garage, then add the widget again."
+                textSize = 16f; setTextColor(0xFFFFCC80.toInt()); setPadding(0, dp(10), 0, dp(10))
             })
         }
-        for (v in supported) {
-            root.addView(Button(this).apply {
-                text = "Start ${v.label}"
-                textSize = 18f; minHeight = 140
+        for (v in vehicles) {
+            val mustang = v.detail.contains("Mustang", true) || v.label.contains("Mustang", true)
+            val caps = listOfNotNull(
+                if (v.canRemoteStart) "remote start" else null,
+                if (v.canRemoteLock) "lock/unlock" else null
+            ).joinToString(" · ").ifBlank { "state only" }
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                background = getDrawable(
+                    if (mustang) R.drawable.bg_widget_mustang else R.drawable.bg_widget_escape
+                )
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { setMargins(0, 10, 0, 10) }
+                ).apply { setMargins(0, dp(7), 0, dp(7)) }
+                isClickable = true; isFocusable = true
+                contentDescription = "Control ${v.label}"
                 setOnClickListener {
                     if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-                        Store.setQuickWidgetVin(this@QuickStartConfigActivity, widgetId, v.vin)
+                        Store.setWidgetVin(this@WidgetConfigActivity, widgetId, v.vin)
                     }
-                    Widgets.updateAll(this@QuickStartConfigActivity)
+                    Widgets.updateAll(this@WidgetConfigActivity)
                     setResult(
                         RESULT_OK,
                         Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
                     )
                     finish()
                 }
-            })
-        }
-        root.addView(Button(this).apply {
-            text = "Use first remote-start car"
-            textSize = 16f; minHeight = 120
-            setOnClickListener {
-                Widgets.updateAll(this@QuickStartConfigActivity)
-                setResult(
-                    RESULT_OK,
-                    Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId)
-                )
-                finish()
             }
-        })
-        setContentView(root)
+            card.addView(android.widget.ImageView(this).apply {
+                val bmp = Store.vehicleBitmap(this@WidgetConfigActivity, v.vin)
+                if (bmp != null) setImageBitmap(bmp)
+                else setImageResource(
+                    if (mustang) R.drawable.ic_car_mustang else R.drawable.ic_car_escape
+                )
+                layoutParams = LinearLayout.LayoutParams(dp(110), dp(46))
+            })
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), 0, 0, 0)
+            }
+            col.addView(TextView(this).apply {
+                text = v.label; textSize = 20f; setTextColor(0xFFFFFFFF.toInt())
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            })
+            col.addView(TextView(this).apply {
+                text = "${v.detail}\n$caps"
+                textSize = 14f; setTextColor(0xFFD8C3A5.toInt())
+            })
+            card.addView(col)
+            root.addView(card)
+        }
+        setContentView(android.widget.ScrollView(this).apply { addView(root) })
     }
 }

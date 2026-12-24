@@ -3,5 +3,6 @@
     android:minWidth="180dp" android:minHeight="140dp" android:targetCellWidth="3" android:targetCellHeight="2"
     android:updatePeriodMillis="0" android:initialLayout="@layout/widget_quick" android:previewLayout="@layout/widget_quick"
     android:resizeMode="horizontal|vertical" android:widgetCategory="home_screen"
-    android:configure="com.raymondzook.carremote.QuickStartConfigActivity"
+    android:configure="com.raymondzook.carremote.WidgetConfigActivity"
+    android:widgetFeatures="reconfigurable"
     android:description="@string/widget_quick_desc"/>

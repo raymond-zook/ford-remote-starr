@@ -248,8 +248,8 @@ class MainActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         }
-        val carView = CarView(this, mustang).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(118), dp(50))
+        val carView = CarView(this, mustang, v.vin).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(132), dp(55))
             this.running = running
             contentDescription = "${v.label} ${if (running) "running" else "off"}"
         }
@@ -564,7 +564,7 @@ class MainActivity : Activity() {
                     "If Ford refuses, the result says so.\n" +
                     "• Commands go over mobile data to Ford, then to the car; confirmation can take up to ~90 seconds. " +
                     "You'll get a notification with the result, including from routines with the screen locked.\n" +
-                    "• State refreshes when you open the app (at most once a minute per car), on ⟳, and after commands. " +
+                    "• State refreshes every time you open the app, on ⟳, and after commands. " +
                     "No background polling — that protects your Ford account from lockouts.\n" +
                     "• Widgets: long-press the home screen → Widgets → Car Remote (Escape, Mustang, Garage, Quick-start). " +
                     "Unsupported controls are hidden automatically.\n" +
@@ -620,12 +620,17 @@ class MainActivity : Activity() {
             .show()
     }
 
-    /** State refresh on open: throttled to once/60s per car. */
+    /**
+     * State refresh on EVERY app open / foreground (onResume), all cars.
+     * Only debounce: skip while a refresh is already in flight, or if this
+     * car's state was fetched <3s ago (rotation / onResume double-fire).
+     * Failures are silent — cached state + stale-age label stays on screen.
+     */
     private fun maybeRefreshState(force: Boolean) {
         if (!Store.signedIn(this) || loadingState) return
         val stale = Store.vehicles(this).filter { v ->
             val st = Store.state(this, v.vin)
-            force || st == null || System.currentTimeMillis() - st.fetchedAt > 60_000
+            force || st == null || System.currentTimeMillis() - st.fetchedAt > 3_000
         }
         if (stale.isEmpty()) return
         loadingState = true
