@@ -98,6 +98,10 @@ class AnimatedBgView(ctx: Context) : View(ctx) {
  * pinstripe, transparent cutout) shipped as drawable-nodpi WebP. Looked
  * up by name so a source checkout without the binary assets still
  * compiles and falls back to the traced vectors.
+ *
+ * External surfaces ONLY (shortcut icons, widgets, widget config
+ * picker, launcher, Wear). Inside the app UI, CarView draws the old
+ * traced vector icons — no sketch art, no Ford vehicle image.
  */
 object CarArt {
     private val cache = mutableMapOf<Boolean, Bitmap?>()
@@ -115,36 +119,24 @@ object CarArt {
 }
 
 /**
- * Car art priority: Ford's own cached vehicle image
- * (profile.vehicleImage), else generated sketch art, else traced
- * vector. QS tiles keep white silhouettes (system requirement).
+ * In-app car icon: the old traced vector (ic_car_escape/ic_car_mustang)
+ * only. Raymond does not want car pictures inside the actual app — the
+ * generated sketch art and Ford's vehicle image are for external
+ * surfaces (shortcuts, widgets, launcher, Wear) only.
  */
-class CarView(ctx: Context, private val mustang: Boolean, private val vin: String = "") : View(ctx) {
+class CarView(ctx: Context, private val mustang: Boolean) : View(ctx) {
     var running: Boolean = false
         set(v) { field = v; invalidate() }
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val art by lazy { context.getDrawable(CarArt.vectorRes(mustang)) }
-    private val fordImage by lazy {
-        if (vin.isBlank()) null else Store.vehicleBitmap(context, vin)
-    }
-    private val sketch by lazy { CarArt.bitmap(context, mustang) }
 
     override fun onDraw(c: Canvas) {
         if (running) {
             glow.color = 0x334FC3F7
             c.drawOval(RectF(width * 0.04f, height * 0.78f, width * 0.96f, height * 0.98f), glow)
         }
-        val bmp = fordImage ?: sketch
-        if (bmp != null) {
-            val s = min(width.toFloat() / bmp.width, height.toFloat() / bmp.height)
-            val w = bmp.width * s; val h = bmp.height * s
-            c.drawBitmap(bmp, null,
-                RectF((width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2), bmpPaint)
-        } else {
-            art?.setBounds(0, 0, width, height)
-            art?.draw(c)
-        }
+        art?.setBounds(0, 0, width, height)
+        art?.draw(c)
     }
 }
 

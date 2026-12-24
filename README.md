@@ -7,7 +7,7 @@ Settings tiles, a Now Bar / Live Update shut-off countdown, and app
 shortcuts Samsung Modes and Routines can trigger (Then → Open an app or
 do an app action → Car Remote).
 
-Package `com.raymondzook.carremote`, v2.2 (versionCode 4), phone
+Package `com.raymondzook.carremote`, v2.3 (versionCode 5), phone
 minSdk 29, Wear minSdk 30.
 
 ## Building
@@ -57,10 +57,12 @@ The blue Escape / red Mustang side-profile artwork is AI-generated
 sketch illustration (not Ford photography), background-removed and
 cropped by `art/process_art.py` into transparent WebP assets in
 `res/drawable-nodpi/` (`car_escape_art`, `car_mustang_art`, plus the
-Mustang launcher-icon foreground). It is used in app car cards, all
-widgets, the widget car picker, dynamic shortcut icons and Wear;
-Ford's own cached `profile.vehicleImage` still overrides it in-app and
-in widgets when available, and Quick Settings tiles keep white
+Mustang launcher-icon foreground). It is used on external surfaces
+only: all widgets, the widget car picker, dynamic shortcut icons,
+the launcher icon and Wear. Inside the app UI, car cards use the old
+traced vector icons (`ic_car_escape`/`ic_car_mustang`) — no car
+pictures in the actual app. Ford's own cached `profile.vehicleImage`
+still overrides the sketch art in widgets when available, and Quick Settings tiles keep white
 silhouette vectors. Runtime art is looked up by resource name, so a
 checkout without the binary assets still builds and falls back to the
 traced vectors — except the adaptive launcher icon, which references

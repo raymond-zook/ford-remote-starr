@@ -248,7 +248,7 @@ class MainActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         }
-        val carView = CarView(this, mustang, v.vin).apply {
+        val carView = CarView(this, mustang).apply {
             layoutParams = LinearLayout.LayoutParams(dp(132), dp(55))
             this.running = running
             contentDescription = "${v.label} ${if (running) "running" else "off"}"
