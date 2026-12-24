@@ -116,20 +116,22 @@ object Widgets {
     // picks the largest bucket that fits; below that we pick from the
     // widget options ourselves (onAppWidgetOptionsChanged rebuilds).
     private fun bucketSizes(cls: Class<*>): List<Pair<SizeF, Bucket>> = when (cls) {
+        // v2.9: thresholds = honest fit heights; layouts also use
+        // weighted button rows so controls compress instead of clipping.
         GarageWidget::class.java -> listOf(
             SizeF(110f, 80f) to Bucket.SMALL,
-            SizeF(250f, 140f) to Bucket.MEDIUM,
-            SizeF(330f, 220f) to Bucket.LARGE
+            SizeF(250f, 180f) to Bucket.MEDIUM,
+            SizeF(330f, 270f) to Bucket.LARGE
         )
         QuickStartWidget::class.java -> listOf(
             SizeF(110f, 70f) to Bucket.SMALL,
-            SizeF(180f, 140f) to Bucket.MEDIUM,
-            SizeF(250f, 220f) to Bucket.LARGE
+            SizeF(180f, 160f) to Bucket.MEDIUM,
+            SizeF(250f, 250f) to Bucket.LARGE
         )
         else -> listOf(
             SizeF(110f, 40f) to Bucket.SMALL,
-            SizeF(250f, 140f) to Bucket.MEDIUM,
-            SizeF(330f, 250f) to Bucket.LARGE
+            SizeF(250f, 200f) to Bucket.MEDIUM,
+            SizeF(330f, 300f) to Bucket.LARGE
         )
     }
 

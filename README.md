@@ -7,7 +7,7 @@ Settings tiles, a Now Bar / Live Update shut-off countdown, and app
 shortcuts Samsung Modes and Routines can trigger (Then → Open an app or
 do an app action → Car Remote).
 
-Package `com.raymondzook.carremote`, v2.8 (versionCode 10), phone
+Package `com.raymondzook.carremote`, v2.9 (versionCode 11), phone
 minSdk 29, Wear minSdk 30.
 
 ## Building
@@ -391,6 +391,14 @@ shortcut/routine/widget/watch/tile triggers execute immediately
 8. Run your existing Modes and Routines routine — it should still
    work, and the shortcut list should now match capabilities
    (Start/Extend/Stop Escape + Lock Mustang if Mustang can't start).
+
+## v2.9 note
+
+Widget layout fix: medium/large buckets use compact headers,
+single-line ellipsized state/detail, and weighted button rows, with
+honest bucket thresholds (car large ≥330×300dp, medium ≥250×200dp;
+garage large ≥330×270dp; quick large ≥250×250dp) — all buttons,
+including the bottom Lock/Unlock row, fit at every widget size.
 
 ## Disclaimer
 
