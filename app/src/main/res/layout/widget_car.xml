@@ -10,7 +10,7 @@
         </LinearLayout>
         <TextView android:id="@+id/w_refresh" android:layout_width="44dp" android:layout_height="44dp" android:text="⟳" android:textColor="#FFFFFF" android:shadowColor="#CC000000" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="3" android:textSize="20sp" android:gravity="center" android:background="@drawable/bg_btn_plain" android:contentDescription="Refresh state"/>
     </LinearLayout>
-    <TextView android:id="@+id/w_state" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="—" android:textColor="#F3E9D7" android:textSize="13sp" android:paddingTop="6dp"/>
+    <TextView android:id="@+id/w_state" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="—" android:textColor="#E1F5FE" android:textSize="13sp" android:paddingTop="6dp"/>
     <TextView android:id="@+id/w_countdown" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textColor="#D9E8C9" android:textSize="14sp" android:textStyle="bold" android:visibility="gone"/>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="4dp">
         <TextView android:id="@+id/w_fuel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Fuel —" android:textColor="#FFFFFF" android:shadowColor="#CC000000" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="3" android:textSize="13sp"/>
@@ -18,7 +18,7 @@
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="4dp">
         <ImageView android:id="@+id/w_spinner" android:layout_width="22dp" android:layout_height="22dp" android:visibility="gone" android:contentDescription="Working"/>
-        <TextView android:id="@+id/w_feedback" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textColor="#E8D5B5" android:textSize="13sp" android:paddingLeft="6dp"/>
+        <TextView android:id="@+id/w_feedback" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textColor="#B3E5FC" android:textSize="13sp" android:paddingLeft="6dp"/>
     </LinearLayout>
     <LinearLayout android:id="@+id/w_row_start" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="6dp">
         <TextView android:id="@+id/w_start" android:layout_width="0dp" android:layout_height="50dp" android:layout_weight="1" android:text="▶ Start" android:textColor="#FFFFFF" android:shadowColor="#CC000000" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="3" android:textSize="16sp" android:textStyle="bold" android:gravity="center" android:background="@drawable/bg_btn_start"/>
@@ -29,6 +29,6 @@
         <TextView android:id="@+id/w_lock" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1" android:text="Lock" android:textColor="#FFFFFF" android:shadowColor="#CC000000" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="3" android:textSize="15sp" android:gravity="center" android:background="@drawable/bg_btn_lock"/>
         <TextView android:id="@+id/w_unlock" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1" android:layout_marginLeft="8dp" android:text="Unlock" android:textColor="#FFFFFF" android:shadowColor="#CC000000" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="3" android:textSize="15sp" android:gravity="center" android:background="@drawable/bg_btn_plain"/>
     </LinearLayout>
-    <TextView android:id="@+id/w_note" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textColor="#FFCC80" android:textSize="12sp" android:paddingTop="6dp" android:visibility="gone"/>
-    <TextView android:id="@+id/w_age" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textColor="#C9A87C" android:textSize="11sp" android:paddingTop="4dp"/>
+    <TextView android:id="@+id/w_note" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textColor="#81D4FA" android:textSize="12sp" android:paddingTop="6dp" android:visibility="gone"/>
+    <TextView android:id="@+id/w_age" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textColor="#7FA8C9" android:textSize="11sp" android:paddingTop="4dp"/>
 </LinearLayout>

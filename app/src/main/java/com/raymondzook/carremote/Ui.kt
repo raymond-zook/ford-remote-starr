@@ -65,8 +65,8 @@ object Anim {
 
 /**
  * Liquid-glass backdrop (v2.6, matching widgets + Raymond's home
- * screen): dark bronze-tinted gradient, woven dot texture showing
- * through the translucent glass cards, slow-drifting bronze/blue
+ * screen): dark black-blue gradient, woven dot texture showing
+ * through the translucent glass cards, slow-drifting blue
  * glows, and glossy bubble highlights. Static when animations off.
  */
 class AnimatedBgView(ctx: Context) : View(ctx) {
@@ -91,14 +91,14 @@ class AnimatedBgView(ctx: Context) : View(ctx) {
         val shift = w * 0.35f * t
         paint.shader = LinearGradient(
             -shift, 0f, w + shift, h,
-            intArrayOf(0xFF0C0A08.toInt(), 0xFF1A140D.toInt(), 0xFF0D141C.toInt(), 0xFF120E0A.toInt()),
+            intArrayOf(0xFF05080C.toInt(), 0xFF0A1622.toInt(), 0xFF0D141C.toInt(), 0xFF060B12.toInt()),
             floatArrayOf(0f, 0.4f, 0.75f, 1f), Shader.TileMode.CLAMP
         )
         c.drawRect(0f, 0f, w, h, paint)
-        // Bronze + blue glows drifting under the glass.
+        // Blue + ice glows drifting under the glass.
         paint.shader = android.graphics.RadialGradient(
             w * (0.15f + 0.25f * t), h * 0.12f, w * 0.75f,
-            intArrayOf(0x40C98F45, 0x00C98F45), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
+            intArrayOf(0x4081D4FA, 0x0081D4FA), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
         )
         c.drawRect(0f, 0f, w, h, paint)
         paint.shader = android.graphics.RadialGradient(
@@ -134,7 +134,7 @@ class AnimatedBgView(ctx: Context) : View(ctx) {
             c.drawCircle(cx, cy, r, paint)
             paint.shader = null
             paint.style = Paint.Style.STROKE; paint.strokeWidth = 1.5f
-            paint.color = 0x40E7BC8A
+            paint.color = 0x40B3E5FC
             c.drawCircle(cx, cy, r, paint)
             paint.style = Paint.Style.FILL
         }
@@ -142,15 +142,15 @@ class AnimatedBgView(ctx: Context) : View(ctx) {
 }
 
 /**
- * Generated sketch art (blue 2020 Escape / red S550 Mustang GT, bronze
+ * Generated sketch art (blue 2020 Escape / red S550 Mustang GT,
  * pinstripe, transparent cutout) shipped as drawable-nodpi WebP. Looked
  * up by name so a source checkout without the binary assets still
  * compiles and falls back to the traced vectors.
  *
- * Widgets, widget config picker, and Wear ONLY. Inside the app UI,
- * CarView draws the old traced vector icons; shortcut icons use those
- * same car vectors; the launcher icon is the old blue power symbol.
- * No sketch art in the app, its launcher icon, or its shortcuts.
+ * Widgets, widget config picker, and Wear ONLY — never in the app.
+ * Inside the app UI, CarView draws Ford's server image when cached,
+ * else the old traced vector icon. Shortcut icons use the car
+ * vectors; the launcher icon is the old blue power symbol.
  */
 object CarArt {
     private val cache = mutableMapOf<Boolean, Bitmap?>()
@@ -168,24 +168,36 @@ object CarArt {
 }
 
 /**
- * In-app car icon: the old traced vector (ic_car_escape/ic_car_mustang)
- * only. Raymond does not want car pictures inside the actual app — the
- * generated sketch art and Ford's vehicle image are for widgets and
- * Wear only; shortcuts use these car vectors, launcher is blue power.
+ * In-app car art: Ford's server image (same processed transparent
+ * bitmap as the widgets) when cached; traced vector fallback only
+ * when Ford's image is unavailable. Generated sketch art never
+ * appears in the app.
  */
-class CarView(ctx: Context, private val mustang: Boolean) : View(ctx) {
+class CarView(
+    ctx: Context, private val mustang: Boolean, private val vin: String? = null
+) : View(ctx) {
     var running: Boolean = false
         set(v) { field = v; invalidate() }
     private val glow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val art by lazy { context.getDrawable(CarArt.vectorRes(mustang)) }
+    private val fordBmp by lazy { vin?.let { Store.vehicleBitmap(context, it, maxWidth = 720) } }
 
     override fun onDraw(c: Canvas) {
         if (running) {
             glow.color = 0x334FC3F7
             c.drawOval(RectF(width * 0.04f, height * 0.78f, width * 0.96f, height * 0.98f), glow)
         }
-        art?.setBounds(0, 0, width, height)
-        art?.draw(c)
+        val bmp = fordBmp
+        if (bmp != null && bmp.width > 0 && bmp.height > 0) {
+            val scale = minOf(width.toFloat() / bmp.width, height.toFloat() / bmp.height)
+            val dw = bmp.width * scale; val dh = bmp.height * scale
+            val left = (width - dw) / 2f; val top = (height - dh) / 2f
+            c.drawBitmap(bmp, null, RectF(left, top, left + dw, top + dh), bmpPaint)
+        } else {
+            art?.setBounds(0, 0, width, height)
+            art?.draw(c)
+        }
     }
 }
 
@@ -251,7 +263,7 @@ class FuelArcView(ctx: Context) : View(ctx) {
         arc.color = when {
             pct == null -> 0xFF546E7A.toInt()
             (pct ?: 0.0) < 15 -> 0xFFEF5350.toInt()
-            (pct ?: 0.0) < 30 -> 0xFFFFCA28.toInt()
+            (pct ?: 0.0) < 30 -> 0xFF81D4FA.toInt()
             else -> 0xFF66BB6A.toInt()
         }
         if (shown > 0.005f) c.drawArc(rect, 135f, 270f * shown, false, arc)
@@ -379,15 +391,15 @@ class ShimmerView(ctx: Context) : View(ctx) {
 }
 
 object Palette {
-    // Liquid-glass palette: cream/white text, bronze-muted secondary.
-    const val TEXT = 0xFFFFF8EC.toInt()
-    const val MUTED = 0xFFD8C3A5.toInt()
-    const val FAINT = 0xFFA98F6E.toInt()
+    // Liquid-glass palette: white/ice text, ice-muted secondary.
+    const val TEXT = 0xFFFFFFFF.toInt()
+    const val MUTED = 0xFFB3E5FC.toInt()
+    const val FAINT = 0xFF7FA8C9.toInt()
     const val GREEN = 0xFF66BB6A.toInt()
     const val RED = 0xFFEF5350.toInt()
-    const val AMBER = 0xFFFFCA28.toInt()
+    const val ICE = 0xFF81D4FA.toInt()
     const val BLUE = 0xFF4FC3F7.toInt()
-    const val BRONZE = 0xFFC98F45.toInt()
-    const val CARD = 0x801A140D.toInt()
+    const val FROST = 0xFF81D4FA.toInt()
+    const val CARD = 0x800A1622.toInt()
     fun dp(ctx: Context, v: Int): Int = (v * ctx.resources.displayMetrics.density).toInt()
 }

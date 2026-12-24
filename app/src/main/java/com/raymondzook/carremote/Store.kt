@@ -221,6 +221,23 @@ object Store {
             .putString("img_url_$vin", url).apply()
     }
 
+    /** Last refresh diagnostic per vehicle (or "garage"): no tokens/VINs. */
+    fun saveDiag(ctx: Context, key: String, text: String) {
+        prefs(ctx).edit().putString("diag_$key", text).apply()
+    }
+    fun diag(ctx: Context, key: String): String? = prefs(ctx).getString("diag_$key", null)
+
+    /** Human Ford-image status for the app detail line. */
+    fun fordImageStatus(ctx: Context, v: Vehicle): String {
+        val f = vehicleImageFile(ctx, v.vin)
+        return when {
+            f.exists() && f.length() > 0 -> "Ford image: downloaded"
+            v.imageUrl.isBlank() -> "Ford image: unavailable from Ford — using icon"
+            imageAttemptAt(ctx, v.vin) > 0 -> "Ford image: download failed — using icon (tap Refresh Ford images)"
+            else -> "Ford image: downloading…"
+        }
+    }
+
     fun rename(ctx: Context, vin: String, label: String) {
         val list = vehicles(ctx).map { if (it.vin == vin) it.copy(label = label) else it }
         saveVehicles(ctx, list)

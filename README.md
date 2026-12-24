@@ -7,7 +7,7 @@ Settings tiles, a Now Bar / Live Update shut-off countdown, and app
 shortcuts Samsung Modes and Routines can trigger (Then → Open an app or
 do an app action → Car Remote).
 
-Package `com.raymondzook.carremote`, v2.6 (versionCode 8), phone
+Package `com.raymondzook.carremote`, v2.7 (versionCode 9), phone
 minSdk 29, Wear minSdk 30.
 
 ## Building
@@ -200,6 +200,14 @@ notifications for all apps"** enabled (secure setting
 shows guidance in the timer settings card only when relevant;
 otherwise you still get the prominent lock-screen/shade notification.
 
+Refresh resilience: Ford gateway 502/503/504 and network errors on
+garage/telemetry reads retry up to 3 times (1s/3s/7s backoff +
+jitter); a 401 forces one token refresh + retry. Commands are never
+auto-retried. Failures keep cached state and show a plain message;
+each car card shows Ford-image status and a last-refresh diagnostic
+line (result, endpoint, time — no tokens/VINs). "Refresh Ford
+images" re-fetches the garage and force-downloads Ford's images.
+
 ## Widgets
 
 Long-press home screen → Widgets → Car Remote:
@@ -213,21 +221,22 @@ Long-press home screen → Widgets → Car Remote:
    car (configure screen on placement; defaults to first
    remote-start-capable car), last-result line.
 
-Theme (v2.6): **liquid glass translucent with edges** in the widgets
-*and the phone app itself* — dark bronze-tinted textured backdrop
-(woven dot grid, drifting bronze/blue glows, glossy bubbles),
-translucent glass cards with bronze gradient edges, inner hairline,
-top gloss + bubble highlights, glass pill buttons, cream/white text
-with shadows. Wear gets bronze-edge translucent buttons + cream text
-(ambient mode stays dim/static). In-app car imagery remains the old
-traced vector icons only; launcher is the blue power symbol; shortcut
-icons are the car vectors. Widget bodies are semi-transparent
-dark glass bodies (wallpaper shows through; ~40–55% opacity), a
-pronounced metallic bronze/copper gradient edge, inner white hairline,
-top gloss + bubble highlight, and translucent glass pill buttons /
-status pills with bronze edges and text shadows for readability.
-RemoteViews cannot do real backdrop blur, so layered alpha gradients
-simulate it. Car imagery is Ford's server image first (see Car art).
+Theme (v2.7): **liquid glass black and blue** in the widgets *and
+the phone app itself* — black textured backdrop (woven dot grid,
+drifting blue glows, glossy bubbles), translucent black-blue glass
+cards/widgets with **frosted ice edges** (translucent white/blue rim
+that reflects what's below, brighter top edge, inner hairline), top
+gloss + bubble highlights, glass pill buttons, white/ice text with
+shadows. No bronze anywhere. Wear gets frosted-edge translucent
+buttons + ice text (ambient mode stays dim/static). In-app car
+imagery is Ford's server image when cached (traced vector fallback
+only; generated sketch art never appears in the app); launcher is the
+exact original v1.0 blue power symbol; shortcut icons are the car
+vectors on dark discs with frosted rings. Widget bodies are
+semi-transparent black-blue glass (wallpaper shows through;
+~40-55% opacity). RemoteViews cannot do real backdrop blur, so
+layered alpha gradients simulate it. Car imagery is Ford's server
+image first (see Car art).
 
 Feedback: tap → immediate "Sending…" pill; while in flight the widget
 redraws ~every 700 ms with a rotating-arc bitmap (RemoteViews can't

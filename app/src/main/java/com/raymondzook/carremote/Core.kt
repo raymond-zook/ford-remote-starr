@@ -98,7 +98,7 @@ object Shortcuts {
 
     /**
      * Traced vector of the actual car (ic_car_escape blue /
-     * ic_car_mustang red) rendered on a dark bronze-ring disc.
+     * ic_car_mustang red) rendered on a dark frosted-ring disc.
      * Raymond wants the car vectors on shortcuts, not the sketch art.
      */
     private fun shortcutIcon(ctx: Context, mustang: Boolean): Icon =
@@ -114,7 +114,7 @@ object Shortcuts {
                 p.color = 0xFF14161A.toInt()
                 c.drawCircle(s / 2f, s / 2f, s / 2f, p)
                 p.style = Paint.Style.STROKE; p.strokeWidth = 5f
-                p.color = 0xFFC98A4C.toInt()
+                p.color = 0xFFB3E5FC.toInt()
                 c.drawCircle(s / 2f, s / 2f, s / 2f - 5f, p)
                 // Vector viewport is 480x200; fit width, center vertically.
                 val w = (s * 0.88f).toInt()

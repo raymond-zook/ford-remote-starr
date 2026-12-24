@@ -242,7 +242,7 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
         }.start()
     }
 
-    private fun text(s: String, size: Float, color: Int = 0xFFFFF8EC.toInt(), bold: Boolean = false) =
+    private fun text(s: String, size: Float, color: Int = 0xFFFFFFFF.toInt(), bold: Boolean = false) =
         TextView(this).apply {
             text = s; textSize = size; setTextColor(color)
             gravity = Gravity.CENTER
@@ -256,7 +256,7 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
             setTextColor(0xFFFFFFFF.toInt())
             setTypeface(typeface, Typeface.BOLD)
             background = GradientDrawable().apply {
-                cornerRadius = 31f; setColor((color and 0x00FFFFFF) or 0xB3000000.toInt()); setStroke(2, 0xFFC98F45.toInt())
+                cornerRadius = 31f; setColor((color and 0x00FFFFFF) or 0xB3000000.toInt()); setStroke(2, 0xFF81D4FA.toInt())
             }
             stateListAnimator = null
             layoutParams = LinearLayout.LayoutParams(
@@ -277,7 +277,7 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
                     "No cars synced yet.\nOpen Car Remote on the phone and refresh the garage."
                 else
                     "Phone signed out or not synced.\nOpen Car Remote on the phone, sign in to Ford, then come back.",
-                14f, 0xFFFFCC80.toInt()
+                14f, 0xFF81D4FA.toInt()
             ))
             root.addView(bigButton("⟳ Sync", 0xFF37474F.toInt()) {
                 statusOverride = "Syncing…"
@@ -300,8 +300,8 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
                     setTextColor(0xFFFFFFFF.toInt())
                     background = GradientDrawable().apply {
                         cornerRadius = 24f
-                        setColor(if (car.vin == v.vin) 0xB36B4A1E.toInt() else 0x802A241E.toInt())
-                        setStroke(2, 0xFFC98F45.toInt())
+                        setColor(if (car.vin == v.vin) 0xB31E3A5A.toInt() else 0x80121E2E.toInt())
+                        setStroke(2, 0xFF81D4FA.toInt())
                     }
                     stateListAnimator = null
                     layoutParams = LinearLayout.LayoutParams(
@@ -384,7 +384,7 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
         // Capability gating: unsupported controls are not shown.
         if (v.canStart) {
             if (v.running) {
-                root.addView(bigButton("+ Extend", 0xFFE65100.toInt()) {
+                root.addView(bigButton("+ Extend", 0xFF1565C0.toInt()) {
                     send(v, "extendRemoteStart")
                 })
                 root.addView(bigButton("■ Stop", 0xFF455A64.toInt()) {
@@ -396,7 +396,7 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
                 })
             }
         } else {
-            root.addView(text("Remote start not available for this car.", 13f, 0xFFFFCC80.toInt()))
+            root.addView(text("Remote start not available for this car.", 13f, 0xFF81D4FA.toInt()))
         }
         if (v.canLock) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }

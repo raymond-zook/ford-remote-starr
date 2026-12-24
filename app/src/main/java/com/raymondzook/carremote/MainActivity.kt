@@ -30,6 +30,7 @@ class MainActivity : Activity() {
     private val io = Executors.newSingleThreadExecutor()
     private val handler = Handler(Looper.getMainLooper())
     private var loadingState = false
+    private val refreshErrors = mutableMapOf<String, String>()
 
     // Live refs for phase/countdown updates without full re-render.
     private val rings = mutableMapOf<String, RingView>()
@@ -94,7 +95,16 @@ class MainActivity : Activity() {
         val scroll = ScrollView(this)
         container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(18), dp(20), dp(18), dp(36))
+            // Title sits well below the status bar (Raymond: further down).
+            setPadding(dp(18), dp(52), dp(18), dp(36))
+        }
+        // Respect the status-bar inset on top of the generous base padding.
+        container.setOnApplyWindowInsetsListener { v, insets ->
+            val top = if (Build.VERSION.SDK_INT >= 30)
+                insets.getInsets(android.view.WindowInsets.Type.statusBars()).top
+            else @Suppress("DEPRECATION") insets.systemWindowInsetTop
+            v.setPadding(dp(18), dp(52) + top, dp(18), dp(36))
+            insets
         }
         scroll.addView(container)
         frame.addView(scroll)
@@ -129,19 +139,19 @@ class MainActivity : Activity() {
         setPadding(0, dp(3), 0, dp(3))
     }
 
-    /** Translucent glass chip: alpha body, bronze edge. */
+    /** Translucent glass chip: alpha body, frosted edge. */
     private fun roundedBg(color: Int, radiusDp: Int = 20): GradientDrawable =
         GradientDrawable().apply {
             cornerRadius = dp(radiusDp).toFloat()
             // Force translucency so the textured backdrop shows through.
             setColor((color and 0x00FFFFFF) or 0x66000000)
-            setStroke(dp(1), 0x99C98F45.toInt())
+            setStroke(dp(1), 0x9981D4FA.toInt())
         }
 
     private fun card(mustang: Boolean = false): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(18), dp(16), dp(18), dp(16))
-        // Liquid-glass card: translucent, bronze gradient edge, gloss+bubble.
+        // Liquid-glass card: translucent, frosted ice edge, gloss+bubble.
         background = getDrawable(
             if (mustang) R.drawable.bg_card_mustang else R.drawable.bg_card
         )
@@ -206,7 +216,7 @@ class MainActivity : Activity() {
                         "for both cars from your main Ford app account, accept the invites, then sign in here with that " +
                         "second account. This app uses Ford's unofficial API (same as Home Assistant's Ford integration); " +
                         "Ford can temporarily lock accounts used by unofficial clients, and a spare account keeps your main one safe.",
-                    14f, 0xFFFFCC80.toInt()
+                    14f, 0xFF81D4FA.toInt()
                 )
             )
             authCard.addView(actionButton("Sign in to Ford", R.drawable.bg_btn_start) {
@@ -229,12 +239,18 @@ class MainActivity : Activity() {
                     .show()
             })
             authCard.addView(row)
+            authCard.addView(actionButton("Refresh Ford images", R.drawable.bg_btn_plain) {
+                refreshFordImages()
+            })
+            Store.diag(this, "garage")?.let {
+                authCard.addView(text(it, 12f, Palette.FAINT))
+            }
         }
         container.addView(authCard)
 
         val vehicles = Store.vehicles(this)
         if (signedIn && vehicles.isEmpty()) {
-            container.addView(text("No vehicles loaded yet — tap Refresh garage.", 16f, 0xFFFFCC80.toInt()))
+            container.addView(text("No vehicles loaded yet — tap Refresh garage.", 16f, 0xFF81D4FA.toInt()))
         }
         for (v in vehicles) container.addView(vehicleCard(v))
         container.addView(settingsCard())
@@ -255,8 +271,8 @@ class MainActivity : Activity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
         }
-        val carView = CarView(this, mustang).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(132), dp(55))
+        val carView = CarView(this, mustang, v.vin).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(168), dp(70))
             this.running = running
             contentDescription = "${v.label} ${if (running) "running" else "off"}"
         }
@@ -287,7 +303,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(dp(22), dp(22))
             color = when {
                 running -> Palette.GREEN
-                st?.lockState == "UNLOCKED" || st?.lockState == "PARTLY" -> Palette.AMBER
+                st?.lockState == "UNLOCKED" || st?.lockState == "PARTLY" -> Palette.ICE
                 else -> Palette.FAINT
             }
             pulsing = running
@@ -327,7 +343,7 @@ class MainActivity : Activity() {
         })
         val ageText = text(st?.let { Fmt.age(it.fetchedAt) } ?: "never updated", 12f,
             if (st != null && System.currentTimeMillis() - st.fetchedAt > 30 * 60_000)
-                Palette.AMBER else Palette.FAINT)
+                Palette.ICE else Palette.FAINT)
         pillRow.addView(ageText)
         pillRow.addView(Button(this).apply {
             text = "⟳"; textSize = 17f
@@ -345,7 +361,7 @@ class MainActivity : Activity() {
         if (v.authStatus.isNotBlank() && !v.authStatus.equals("Authorized", true)) {
             c.addView(text(
                 "Authorization status: ${v.authStatus} — accept the driver invite in the Ford app.",
-                14f, 0xFFFFCC80.toInt()
+                14f, 0xFF81D4FA.toInt()
             ))
         }
 
@@ -391,14 +407,21 @@ class MainActivity : Activity() {
             c.addView(text(
                 "Remote start not available for this car" +
                     if (v.remoteStartCap.isBlank()) " (Ford didn't report it)." else " per Ford.",
-                14f, 0xFFFFCC80.toInt()
+                14f, 0xFF81D4FA.toInt()
             ))
         }
         if (!v.canRemoteLock) {
-            c.addView(text("Remote lock/unlock not available for this car.", 14f, 0xFFFFCC80.toInt()))
+            c.addView(text("Remote lock/unlock not available for this car.", 14f, 0xFF81D4FA.toInt()))
         }
         Store.lastResult(this, v.vin)?.let {
             c.addView(text("Last: $it", 13f, Palette.MUTED))
+        }
+        c.addView(text(Store.fordImageStatus(this, v), 12f, Palette.FAINT))
+        Store.diag(this, v.vin)?.let {
+            c.addView(text(it, 12f, Palette.FAINT))
+        }
+        refreshErrors[v.vin]?.let {
+            c.addView(text(it, 13f, Palette.ICE))
         }
 
         // Command phase row (ring + phase text driven by the real engine)
@@ -501,7 +524,7 @@ class MainActivity : Activity() {
             r.addView(text(label, 14f, Palette.MUTED).apply {
                 layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             })
-            r.addView(text(value, 14f, if (warn) Palette.AMBER else Palette.TEXT, bold = warn))
+            r.addView(text(value, 14f, if (warn) Palette.ICE else Palette.TEXT, bold = warn))
             root.addView(r)
         }
         val tires = listOf("FL", "FR", "RL", "RR")
@@ -647,7 +670,13 @@ class MainActivity : Activity() {
         render()
         io.execute {
             for (v in stale) {
-                try { FordApi.fetchState(this, v) } catch (e: Exception) { /* keep cache */ }
+                try {
+                    FordApi.fetchState(this, v)
+                    refreshErrors.remove(v.vin)
+                } catch (e: Exception) {
+                    // Keep cached state; plain message on the card.
+                    refreshErrors[v.vin] = FordApi.friendly(e)
+                }
             }
             loadingState = false
             Surfaces.refresh(this, publishWear = true)
@@ -660,11 +689,14 @@ class MainActivity : Activity() {
         io.execute {
             try {
                 FordApi.fetchState(this, v)
+                refreshErrors.remove(v.vin)
                 Surfaces.refresh(this, publishWear = true)
                 runOnUiThread { render() }
             } catch (e: Exception) {
+                refreshErrors[v.vin] = FordApi.friendly(e)
                 runOnUiThread {
-                    Toast.makeText(this, e.message ?: "Refresh failed.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, FordApi.friendly(e), Toast.LENGTH_LONG).show()
+                    render()
                 }
             }
         }
@@ -677,7 +709,12 @@ class MainActivity : Activity() {
                 val vehicles = FordApi.fetchGarage(this)
                 Shortcuts.publish(this)
                 for (v in vehicles) {
-                    try { FordApi.fetchState(this, v) } catch (e: Exception) { }
+                    try {
+                        FordApi.fetchState(this, v)
+                        refreshErrors.remove(v.vin)
+                    } catch (e: Exception) {
+                        refreshErrors[v.vin] = FordApi.friendly(e)
+                    }
                 }
                 Surfaces.refresh(this, publishWear = true)
                 runOnUiThread {
@@ -686,7 +723,27 @@ class MainActivity : Activity() {
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    Toast.makeText(this, e.message ?: "Refresh failed.", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, FordApi.friendly(e), Toast.LENGTH_LONG).show()
+                    render()
+                }
+            }
+        }
+    }
+
+    private fun refreshFordImages() {
+        Toast.makeText(this, "Refreshing Ford images…", Toast.LENGTH_SHORT).show()
+        io.execute {
+            try {
+                FordApi.refreshFordImages(this)
+                Surfaces.refresh(this, publishWear = true)
+                runOnUiThread {
+                    Toast.makeText(this, "Ford images refreshed.", Toast.LENGTH_SHORT).show()
+                    render()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, FordApi.friendly(e), Toast.LENGTH_LONG).show()
+                    render()
                 }
             }
         }

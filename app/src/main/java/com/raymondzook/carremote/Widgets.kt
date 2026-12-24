@@ -530,7 +530,7 @@ class WidgetConfigActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(28), dp(22), dp(28))
-            setBackgroundColor(0xFF0D0B09.toInt())
+            setBackgroundColor(0xFF05080C.toInt())
         }
         root.addView(TextView(this).apply {
             text = "Which car should this widget control?"
@@ -539,14 +539,14 @@ class WidgetConfigActivity : Activity() {
         })
         root.addView(TextView(this).apply {
             text = "You can change this later: long-press the widget → reconfigure."
-            textSize = 14f; setTextColor(0xFFC9A87C.toInt()); setPadding(0, dp(6), 0, dp(14))
+            textSize = 14f; setTextColor(0xFF7FA8C9.toInt()); setPadding(0, dp(6), 0, dp(14))
         })
         val vehicles = Store.vehicles(this)
         if (vehicles.isEmpty()) {
             root.addView(TextView(this).apply {
                 text = "No cars loaded yet. Open Car Remote, sign in to Ford and " +
                     "refresh the garage, then add the widget again."
-                textSize = 16f; setTextColor(0xFFFFCC80.toInt()); setPadding(0, dp(10), 0, dp(10))
+                textSize = 16f; setTextColor(0xFF81D4FA.toInt()); setPadding(0, dp(10), 0, dp(10))
             })
         }
         for (v in vehicles) {
@@ -599,7 +599,7 @@ class WidgetConfigActivity : Activity() {
             })
             col.addView(TextView(this).apply {
                 text = "${v.detail}\n$caps"
-                textSize = 14f; setTextColor(0xFFD8C3A5.toInt())
+                textSize = 14f; setTextColor(0xFFB3E5FC.toInt())
             })
             card.addView(col)
             root.addView(card)

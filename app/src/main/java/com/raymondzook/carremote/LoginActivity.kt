@@ -28,7 +28,7 @@ class LoginActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(0xFF0C0A08.toInt())
+            setBackgroundColor(0xFF05080C.toInt())
         }
         val header = TextView(this).apply {
             text = "Sign in on Ford's page below. Tip: use a secondary Ford account invited as an additional driver — see the main screen for why."

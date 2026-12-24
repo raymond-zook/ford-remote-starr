@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Liquid glass: translucent body (wallpaper shows through), metallic
-     bronze gradient edge, inner hairline, top gloss + bubble highlight.
+     frosted ice edge, inner hairline, top gloss + bubble highlight.
      Layered alpha gradients simulate backdrop blur (RemoteViews limit). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="32dp"/>
-            <gradient android:startColor="#FFE7BC" android:centerColor="#C98F45" android:endColor="#6E451A" android:angle="315"/>
+            <gradient android:startColor="#D9F2FAFF" android:centerColor="#6681D4FA" android:endColor="#334FC3F7" android:angle="315"/>
         </shape>
     </item>
     <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
         <shape android:shape="rectangle">
             <corners android:radius="30dp"/>
-            <gradient android:startColor="#8C3A2A18" android:centerColor="#731A1E2E" android:endColor="#660C1220" android:angle="315"/>
+            <gradient android:startColor="#8C16263E" android:centerColor="#731A1E2E" android:endColor="#660C1220" android:angle="315"/>
             <stroke android:width="1dp" android:color="#59FFFFFF"/>
         </shape>
     </item>
@@ -30,7 +30,7 @@
     <item android:left="16dp" android:right="16dp" android:bottom="3dp" android:height="14dp">
         <shape android:shape="rectangle">
             <corners android:radius="32dp"/>
-            <gradient android:startColor="#00FFFFFF" android:endColor="#1FC98F45" android:angle="270"/>
+            <gradient android:startColor="#00FFFFFF" android:endColor="#1F4FC3F7" android:angle="270"/>
         </shape>
     </item>
 </layer-list>

@@ -37,7 +37,54 @@ object FordApi {
     private const val REDIRECT = "fordapp://userauthorized"
     private const val UA = "okhttp/4.12.0"
 
-    class ApiException(message: String) : Exception(message)
+    class ApiException(
+        message: String,
+        val code: Int? = null,
+        val endpoint: String? = null
+    ) : Exception(message)
+
+    /** Plain-language refresh failure (never a raw HTTP dump). */
+    fun friendly(e: Exception): String {
+        val ex = e as? ApiException
+        return when {
+            ex?.code == 401 || ex?.code == 403 ->
+                "Ford sign-in expired — sign in again. Showing last known state."
+            ex?.code != null && ex.code in 500..599 ->
+                "Ford server error (${ex.code}) — showing last known state."
+            ex != null -> ex.message ?: "Refresh failed — showing last known state."
+            else -> "Network problem — showing last known state."
+        }
+    }
+
+    private fun diag(ctx: Context, key: String, endpoint: String, result: String) {
+        val time = java.text.SimpleDateFormat("h:mm a", java.util.Locale.US)
+            .format(java.util.Date())
+        Store.saveDiag(ctx, key, "Last refresh: $result · $endpoint · $time")
+    }
+
+    /**
+     * Retry transient Ford gateway failures (502/503/504) and network
+     * errors up to 3 times, backoff 1s/3s/7s + jitter. Only for
+     * read/idempotent calls — never for commands (duplicate risk).
+     */
+    fun httpRetry(
+        method: String, url: String,
+        headers: Map<String, String> = emptyMap(), body: String? = null
+    ): HttpResult {
+        val delays = longArrayOf(1000, 3000, 7000)
+        var last: Exception? = null
+        for (attempt in 0..3) {
+            try {
+                val res = http(method, url, headers, body)
+                if (res.code !in listOf(502, 503, 504) || attempt == 3) return res
+            } catch (e: Exception) {
+                last = e
+                if (attempt == 3) throw e
+            }
+            Thread.sleep(delays[attempt] + (0..400).random())
+        }
+        throw last ?: ApiException("Network problem.")
+    }
 
     data class HttpResult(val code: Int, val body: String)
 
@@ -136,20 +183,20 @@ object FordApi {
     }
 
     /** Ensure a fresh CAT; refresh if expiring within 2 minutes. Returns CAT. */
-    fun ensureCat(ctx: Context): String {
+    fun ensureCat(ctx: Context, force: Boolean = false): String {
         val refresh = Store.getCatRefresh(ctx)
             ?: throw ApiException("Not signed in. Open Car Remote and sign in to Ford.")
         val cat = Store.getCat(ctx)
         val now = System.currentTimeMillis() / 1000
-        if (cat != null && jwtExp(cat) > now + 120) return cat
-        val res = http(
+        if (!force && cat != null && jwtExp(cat) > now + 120) return cat
+        val res = httpRetry(
             "POST",
             "https://api.foundational.ford.com/api/token/v2/cat-with-refresh-token",
             mapOf("application-id" to APP_ID, "content-type" to "application/json"),
             JSONObject().put("refresh_token", refresh).toString()
         )
         if (res.code !in 200..299) {
-            throw ApiException("Ford session expired (HTTP ${res.code}). Open Car Remote and sign in again.")
+            throw ApiException("Ford session expired (HTTP ${res.code}). Open Car Remote and sign in again.", res.code, "token")
         }
         val obj = JSONObject(res.body)
         val access = obj.optString("access_token")
@@ -171,29 +218,39 @@ object FordApi {
             "subject_token" to refresh,
             "subject_token_type" to "urn:ietf:params:oauth:token-type:jwt"
         ).joinToString("&") { "${it.first}=${URLEncoder.encode(it.second, "UTF-8")}" }
-        val res = http(
+        val res = httpRetry(
             "POST", "https://accounts.autonomic.ai/v1/auth/oidc/token",
             mapOf("content-type" to "application/x-www-form-urlencoded"), form
         )
-        if (res.code !in 200..299) throw ApiException("Ford command authorization failed (HTTP ${res.code}). Sign in again if this repeats.")
+        if (res.code !in 200..299) throw ApiException("Ford command authorization failed (HTTP ${res.code}). Sign in again if this repeats.", res.code, "auth")
         val token = JSONObject(res.body).optString("access_token")
         if (token.isBlank()) throw ApiException("Ford command authorization returned no token.")
         return token
     }
 
-    fun fetchGarage(ctx: Context): List<Vehicle> {
-        val cat = ensureCat(ctx)
-        val res = http(
+    fun fetchGarage(ctx: Context, forceImages: Boolean = false): List<Vehicle> {
+        var cat = ensureCat(ctx)
+        fun call(token: String) = httpRetry(
             "GET",
             "https://api.vehicle.ford.com/api/fpcpl-user-garage-service/v1/user/garage",
             mapOf(
-                "auth-token" to cat,
+                "auth-token" to token,
                 "application-id" to APP_ID,
                 "country-code" to "USA",
-                "locale" to "en-US"
+                "locale" to "en-US",
+                "accept" to "application/json"
             )
         )
-        if (res.code !in 200..299) throw ApiException("Could not load your Ford garage (HTTP ${res.code}).")
+        var res = call(cat)
+        if (res.code == 401) { // stale CAT: refresh once, retry once
+            cat = ensureCat(ctx, force = true)
+            res = call(cat)
+        }
+        if (res.code !in 200..299) {
+            diag(ctx, "garage", "garage", "HTTP ${res.code}")
+            throw ApiException("Could not load your Ford garage (HTTP ${res.code}).", res.code, "garage")
+        }
+        diag(ctx, "garage", "garage", "ok")
         val existing = Store.vehicles(ctx).associateBy { it.vin }
         val vehicles = mutableListOf<Vehicle>()
         val root = try { JSONObject(res.body) } catch (e: Exception) { null }
@@ -224,8 +281,14 @@ object FordApi {
                 }
                 val colorName = o.optString("color")
                 val paint = profile?.optString("paintDescription") ?: ""
-                val imageUrl = (profile?.optString("vehicleImage") ?: "")
-                    .ifBlank { o.optString("vehicleImage") }
+                val imageUrl = resolveImageUrl(
+                    listOf(
+                        profile?.optString("vehicleImage"), o.optString("vehicleImage"),
+                        profile?.optString("vehicleImageUrl"), o.optString("vehicleImageUrl"),
+                        profile?.optString("image"), o.optString("image"),
+                        profile?.optString("imageUrl"), o.optString("imageUrl")
+                    ).firstOrNull { !it.isNullOrBlank() } ?: ""
+                )
                 val detailFull = listOf(detail, paint.ifBlank { colorName })
                     .filter { it.isNotBlank() }.joinToString(" · ")
                 vehicles.add(
@@ -247,8 +310,19 @@ object FordApi {
         Store.saveVehicles(ctx, vehicles)
         // Ford's own vehicle image (profile.vehicleImage) is the primary
         // art on widgets/watch; cache it now (sign-in / garage refresh).
-        ensureVehicleImages(ctx, vehicles)
+        ensureVehicleImages(ctx, vehicles, force = forceImages)
         return vehicles
+    }
+
+    /** Ford image URLs are usually absolute; resolve relative ones. */
+    private fun resolveImageUrl(raw: String): String {
+        val u = raw.trim()
+        return when {
+            u.isBlank() || u.startsWith("http://") || u.startsWith("https://") -> u
+            u.startsWith("//") -> "https:$u"
+            u.startsWith("/") -> "https://api.vehicle.ford.com$u"
+            else -> "https://$u"
+        }
     }
 
     private val imageIo = java.util.concurrent.Executors.newSingleThreadExecutor()
@@ -261,7 +335,7 @@ object FordApi {
      * [ensureVehicleImagesAsync]. Returns true if any image changed.
      * Never throws; fallback art covers failures.
      */
-    fun ensureVehicleImages(ctx: Context, vehicles: List<Vehicle>): Boolean {
+    fun ensureVehicleImages(ctx: Context, vehicles: List<Vehicle>, force: Boolean = false): Boolean {
         var changed = false
         val now = System.currentTimeMillis()
         for (v in vehicles) {
@@ -271,7 +345,7 @@ object FordApi {
             val urlChanged = Store.imageSourceUrl(ctx, v.vin) != v.imageUrl
             val stale = have && now - file.lastModified() > 7 * 24 * 3600_000L
             if (have && !urlChanged && !stale) continue
-            if (!have && !urlChanged &&
+            if (!force && !have && !urlChanged &&
                 now - Store.imageAttemptAt(ctx, v.vin) < 6 * 3600_000L
             ) continue
             Store.markImageAttempt(ctx, v.vin, v.imageUrl)
@@ -280,6 +354,14 @@ object FordApi {
                 conn.connectTimeout = 15000; conn.readTimeout = 20000
                 conn.instanceFollowRedirects = true
                 conn.setRequestProperty("user-agent", UA)
+                conn.setRequestProperty("accept", "image/*")
+                // Ford/Autonomic image hosts may 403 without auth.
+                val host = URL(v.imageUrl).host.lowercase()
+                if (host.endsWith("ford.com") || host.endsWith("autonomic.ai")) {
+                    try { conn.setRequestProperty("auth-token", ensureCat(ctx)) }
+                    catch (e: Exception) { /* public CDN may not need it */ }
+                    conn.setRequestProperty("application-id", APP_ID)
+                }
                 if (conn.responseCode in 200..299) {
                     val bytes = conn.inputStream.use { it.readBytes() }
                     // Validate it really decodes as an image before caching.
@@ -322,25 +404,56 @@ object FordApi {
         }
     }
 
+    /** Manual "Refresh Ford images": re-fetch garage + force image download. */
+    fun refreshFordImages(ctx: Context): List<Vehicle> {
+        val vehicles = fetchGarage(ctx, forceImages = true)
+        Widgets.updateAll(ctx)
+        try { WearSync.publish(ctx) } catch (e: Exception) { }
+        return vehicles
+    }
+
     private const val SNAPSHOT_BODY =
         "{\"includeMetrics\":[\"metrics\",\"customMetrics\",\"configurations\",\"states\",\"events\",\"commands\",\"messages\"]}"
 
     /** One telemetry snapshot; parses + caches state. No polling. */
     fun fetchState(ctx: Context, vehicle: Vehicle): CarState {
-        val bearer = tmcBearer(ctx)
-        return fetchStateWithBearer(ctx, vehicle, bearer)
-            ?: throw ApiException("Ford returned no state for ${vehicle.label}.")
+        try {
+            var bearer = tmcBearer(ctx)
+            val state = try {
+                fetchStateWithBearer(ctx, vehicle, bearer)
+            } catch (e: ApiException) {
+                if (e.code != 401) throw e
+                bearer = tmcBearer(ctx) // fresh TMC once, then retry
+                fetchStateWithBearer(ctx, vehicle, bearer)
+            } ?: throw ApiException("Ford returned no state for ${vehicle.label}.")
+            diag(ctx, vehicle.vin, "telemetry", "ok")
+            return state
+        } catch (e: ApiException) {
+            diag(ctx, vehicle.vin, e.endpoint ?: "telemetry",
+                e.code?.let { "HTTP $it" } ?: "error")
+            throw e
+        } catch (e: Exception) {
+            diag(ctx, vehicle.vin, "telemetry", "network error")
+            throw e
+        }
     }
 
     fun fetchStateWithBearer(ctx: Context, vehicle: Vehicle, bearer: String): CarState? {
-        val res = http(
+        val res = httpRetry(
             "POST",
             "https://api.autonomic.ai/v1beta/telemetry/sources/fordpass/vehicles/${vehicle.vin}:query",
-            mapOf("authorization" to "Bearer $bearer", "content-type" to "application/json"),
+            mapOf(
+                "authorization" to "Bearer $bearer",
+                "content-type" to "application/json",
+                "accept" to "application/json"
+            ),
             SNAPSHOT_BODY
         )
         if (res.code !in 200..299) {
-            throw ApiException("Could not read ${vehicle.label} state (HTTP ${res.code}).")
+            throw ApiException(
+                "Could not read ${vehicle.label} state (HTTP ${res.code}).",
+                res.code, "telemetry"
+            )
         }
         val state = CarState.parse(vehicle.vin, res.body)
         if (state != null) Store.saveState(ctx, state)
