@@ -70,20 +70,6 @@ def main():
             ROOT, f"app/src/main/res/drawable-nodpi/car_{name}_art.webp"))
         save_webp(img, 600, os.path.join(
             ROOT, f"wear/src/main/res/drawable-nodpi/car_{name}_art.webp"))
-    # Launcher foreground: red Mustang on transparent, bronze ring, safe-zone inset
-    S = 432
-    icon = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(icon)
-    d.ellipse([26, 26, S - 26, S - 26], outline=(201, 138, 76, 255), width=7)
-    d.ellipse([40, 40, S - 40, S - 40], outline=(120, 80, 40, 160), width=2)
-    car = processed["mustang"]
-    cw = 348
-    ch = round(car.size[1] * cw / car.size[0])
-    car_r = car.resize((cw, ch), Image.LANCZOS)
-    icon.alpha_composite(car_r, ((S - cw) // 2, (S - ch) // 2 + 6))
-    dest = os.path.join(ROOT, "app/src/main/res/drawable-nodpi/ic_launcher_fg.png")
-    icon.save(dest, optimize=True)
-    print(f"  {os.path.relpath(dest, ROOT)} {S}x{S} {os.path.getsize(dest)//1024}KB")
     # preview sheet on dark + bronze widget-ish bg for eyeball check
     prev = Image.new("RGB", (1240, 760), (18, 18, 20))
     pd = ImageDraw.Draw(prev)
