@@ -1,0 +1,320 @@
+# Car Remote
+
+Android + Wear OS app to remote-start / extend / stop / lock / unlock
+your Fords (developed against a 2020 Escape Hybrid and 2020 Mustang GT) via Ford's cloud,
+with live car state, animated UI, 4 home-screen widgets, dynamic Quick
+Settings tiles, a Now Bar / Live Update shut-off countdown, and app
+shortcuts Samsung Modes and Routines can trigger (Then → Open an app or
+do an app action → Car Remote).
+
+Package `com.raymondzook.carremote`, v2.0 (versionCode 2), phone
+minSdk 29, Wear minSdk 30.
+
+## Building
+
+Requirements: JDK 17, Android SDK (platform 35, build-tools 35.0.0),
+Gradle 8.9 (AGP 8.7.3, Kotlin 2.0.21).
+
+```sh
+./build.sh
+```
+
+build.sh builds phone + Wear release APKs and echoes BUILD_OK. It
+expects `JAVA_HOME`/`ANDROID_HOME` for the local toolchain — adjust the
+paths at the top of the script for your machine. Dependencies
+(play-services-wearable 18.2.0, androidx.wear.tiles 1.4.0,
+androidx.wear 1.2.0 + transitives) resolve from `google()` /
+`mavenCentral()` on a clean checkout. Offline builds: artifacts can be
+vendored into a `local-maven/` directory in Maven layout (gitignored,
+not committed); `settings.gradle.kts` lists it first and the build
+works whether or not it exists.
+
+## Signing
+
+Phone and Wear must sign with the **same** key. Generate your own
+keystore and create a gitignored `signing.properties` in the project
+root (never commit the keystore or this file):
+
+```sh
+keytool -genkeypair -v -keystore car-remote-release.jks -alias carremote \
+  -keyalg RSA -keysize 2048 -validity 10000
+```
+
+```properties
+# signing.properties (gitignored)
+storeFile=car-remote-release.jks
+storePassword=<your store password>
+keyAlias=carremote
+keyPassword=<your key password>
+```
+
+Keep the keystore backed up: losing it means updates can't install
+over existing installs.
+
+## What's new in v2.0
+
+- **Car current state** per car: running/off (+ remote-start shut-off
+  countdown), locked/unlocked/partly, fuel % + range, odometer, 12V
+  battery V/%, tire pressures FL/FR/RL/RR, doors/hood/windows ajar
+  warnings, outside temp, oil life if Ford reports it, last-updated age.
+- **Animations / pretty UI**: dark gradient theme, custom Canvas Escape
+  SUV vs Mustang coupe silhouettes, pulsing status pill, animated fuel
+  arc, odometer count-up, staggered card entrance, press-scale buttons,
+  Start progress ring with real phases (Sending → Waiting for car →
+  Confirmed/failed), success check draw-on, failure shake, lock icon
+  crossfade, shimmer skeleton, animated background. Respects the system
+  animator-duration scale (off = no animation). State is never shown by
+  color alone.
+- **Extend remote start**: while a car is remote-started, Extend adds
+  another run period (Ford allows extend once, ~30–35 min max total;
+  Ford's refusal is surfaced plainly). Available in-app, on widgets,
+  Wear, QS tile (tap while running), Now Bar action, and as a dynamic
+  shortcut when the 4-shortcut budget allows (see below).
+- **Now Bar shut-off timer**: ongoing Live Update notification
+  "Escape turns off in 12:34 / Off at 5:42 PM" with depleting progress
+  and Extend/Stop actions, updated locally every second (no Ford
+  polling). On expiry/Stop: "turned off" notice, then dismisses.
+- **4 widgets** (below) with tap feedback + animated progress.
+- **Wear OS app + tile** (below).
+- **Capability gating everywhere** (below).
+- **Dynamic QS tiles**: silhouette icon, vehicle name, live subtitle
+  ("Running · off in 12:34 · tap to extend", "Off · Locked · tap to
+  start"). Tap = Start when off, Extend when running; Stop via Now
+  Bar/widget/app. A car without remote start gets a lock/unlock tile
+  (lock icon) if it can lock, else an unavailable tile explaining why.
+  Cache-only on panel open — no Ford fetch.
+
+## Capability gating ("if remote start isn't available, don't show it")
+
+Ford's garage `capabilities` decide: `remoteStart`/`remoteLock` must be
+`Display`/`true`; missing/ambiguous counts as **not available**.
+Unsupported actions are hidden on every surface:
+
+- **In-app**: no Start/Extend/Stop (or Lock/Unlock) buttons; small note
+  "Remote start not available for this car". Neither capability →
+  state only + note.
+- **Dynamic shortcuts** (cap 4): both cars startable → Start/Stop ×2;
+  one startable → Start/Extend/Stop for it + Lock for the other car;
+  none startable → Lock/Unlock per lockable car; neither → "Open Car
+  Remote". Pinned shortcuts for unsupported actions are disabled with
+  an explanation. Pre-login placeholders (Start/Stop Escape/Mustang)
+  remain so Routines can see the app; once the garage is known they are
+  replaced/disabled to match capabilities. Garage refresh after
+  activating the Mustang restores its controls automatically.
+- **QS tiles**: no start tile for an unsupported car — repurposed to
+  lock/unlock, or UNAVAILABLE with explanation (tiles can't be removed
+  programmatically).
+- **Widgets**: no Start/Extend/Stop (or Lock/Unlock) tap targets; the
+  widget shows state + supported actions + note. Quick-start defaults
+  to a supported car.
+- **Wear + tile**: unsupported controls hidden; tile offers no start
+  (state + open-app instead).
+- **Engine**: the command service still refuses unsupported commands
+  with a notification (defense in depth against stale surfaces).
+
+## State, telemetry, refresh policy
+
+Snapshot: `POST https://api.autonomic.ai/v1beta/telemetry/sources/fordpass/vehicles/{vin}:query`
+(Bearer TMC) with body
+`{"includeMetrics":["metrics","customMetrics","configurations","states","events","commands","messages"]}`.
+Field names/units verified against **marq24/ha-fordpass** source
+(cloned Dec 24, 2026): root `metrics`, each metric
+`{"value":…, "updateTime":…}` or an array with `vehicleDoor` /
+`vehicleWheel`. Parsed: `ignitionStatus`, `remoteStartCountdownTimer`
+(seconds remaining; shut-off = metric `updateTime` + value, as
+ha-fordpass computes), `doorLockStatus[]` (ALL_DOORS wins, else
+aggregate → locked/partly/unlocked), `doorStatus[]`, `hoodStatus`,
+`windowStatus[]` (`value.doubleRange.upperBound > 0` = open),
+`fuelLevel` %, `fuelRange` km→mi, `odometer` km→mi, `batteryVoltage`
+(preferring `vehicleBattery=primary_battery`), `batteryStateOfCharge`
+%, `tirePressure[]` kPa→psi, `ambientTemp` °C→°F, `alarmStatus`,
+`parkingBrakeStatus`, and `oilLife`/`oilLifeRemaining` defensively if
+present (not in ha-fordpass's current handler; omitted when absent).
+Everything parses defensively: missing = "—", never fabricated.
+
+Refresh (minimal Ford traffic — **no continuous background polling**,
+account-lock risk): cache-first rendering with age label (stale styling
+after 30 min); on app open at most once/60 s per car; manual ⟳ forces;
+after every command (the confirmation polling snapshots already update
+the cache, plus one final snapshot); widget ⟳ throttled to 30 s/car;
+watch sync fetches only if cache is >60 s old. Widgets use
+`updatePeriodMillis=0` and redraw from cache on state/command changes
+and a 30 s countdown tick while a car is remote-started.
+
+Shut-off time: Ford's `remoteStartCountdownTimer` when present. If
+Ford doesn't send it, the app estimates confirmation time + the
+duration setting (5/10/15 min in-app, default 15 — match the car's
+SYNC Remote Start Setup) and labels it **(estimated)** everywhere.
+
+## Now Bar / Live Updates
+
+compileSdk is 35 (only android-35 in the toolchain), so the API 36
+Live Update APIs (`Notification.ProgressStyle`, `setShortCriticalText`
+countdown, `setRequestPromotedOngoing`) are called reflectively when
+the phone's OS supports them, plus the promoted-ongoing extra and the
+`POST_PROMOTED_NOTIFICATIONS` permission declaration. Otherwise it
+degrades to an ongoing notification with a system chronometer counting
+down to shut-off + progress bar. No Samsung private extras.
+
+**Samsung gate:** on some One UI builds, third-party Live Updates only
+reach the Now Bar pill with **Settings → Developer options → "Live
+notifications for all apps"** enabled (secure setting
+`enable_notification_nowbar_test`). The app detects that setting and
+shows guidance in the timer settings card only when relevant;
+otherwise you still get the prominent lock-screen/shade notification.
+
+## Widgets
+
+Long-press home screen → Widgets → Car Remote:
+
+1. **Escape control** / 2. **Mustang control** — silhouette, state
+   pill, fuel bar, countdown, Start/Extend/Stop + Lock/Unlock
+   (capability-gated), ⟳ refresh.
+3. **Garage overview** — both cars, pills, fuel; tap a car to open the
+   app, tap its button to start/stop (or lock/unlock if no start).
+4. **Quick-start** — one big Start (Extend while running) for a chosen
+   car (configure screen on placement; defaults to first
+   remote-start-capable car), last-result line.
+
+Feedback: tap → immediate "Sending…" pill; while in flight the widget
+redraws ~every 700 ms with a rotating-arc bitmap (RemoteViews can't
+animate natively); success = green check + pill flips; failure = red +
+short reason; settles to normal after ~4 s. Failures also post the
+usual notification. Duplicate commands are refused by the engine.
+
+## Wear OS
+
+Same package + signing key, `standalone=false` (companion app; the
+phone does all Ford work — tokens never leave the phone).
+
+Install: with the watch paired, use the Wear OS / Galaxy Wearable app's
+app list if it offers Car Remote, or sideload:
+`adb connect <watch-ip>:5555` (watch Developer options → Wireless
+debugging) then `adb install -r v2.0carremote-wear.apk`. Then add the
+**Car Remote tile** from the watch's tile editor.
+
+Watch app: car picker, state (running/locked/fuel + age + shut-off
+countdown) synced from the phone, big Start/Extend/Stop and
+Lock/Unlock (capability-gated), animated sending ring, success check /
+failure shake, ambient-mode dim static state, rotary-crown scrolling.
+Relay: watch → `/carremote/command` {vin, command}; phone executes and
+replies `/carremote/result`; phone publishes vehicles + capabilities +
+state on `/carremote/state` (DataClient) on change/refresh and on watch
+`/carremote/sync`. Clear messages for phone unreachable / signed out /
+unsupported car. Tile: one-tap Start/Extend for the default supported
+car + state/countdown; tap launches a watch activity that messages the
+phone through the same relay and shows the result.
+
+## How it works (unofficial Ford API)
+
+Ford has no public API for this. The protocol follows the open-source
+implementations **marq24/ha-fordpass** (Home Assistant integration,
+actively maintained, v2026.x) and **tatsh/pyfordpass**:
+
+1. Azure AD B2C authorize with PKCE:
+   `https://login.ford.com/{tenant}/B2C_1A_SignInSignUp_en-US/oauth2/v2.0/authorize`
+   client_id `09852200-05fd-41f6-8c21-d36d3497dc64`,
+   redirect `fordapp://userauthorized`, scope `{client_id} openid`,
+   plus `ford_application_id`, `country_code=USA`, `language_code=en-US`.
+   Login happens in a WebView on Ford's own page; the redirect code is
+   intercepted. Credentials never touch our UI.
+2. Code exchange at `.../oauth2/v2.0/token` → B2C access token.
+3. CAT mint: `POST https://api.foundational.ford.com/api/token/v2/cat-with-b2c-access-token`
+   body `{"idpToken": ...}`, header `application-id: BFE8C5ED-D687-4C19-A5DD-F92CDFC4503A`
+   → CAT `access_token` (~30 min) + `refresh_token` (~6 months).
+4. CAT refresh: `POST .../api/token/v2/cat-with-refresh-token`
+   body `{"refresh_token": ...}` (rotates).
+5. TMC bearer: RFC 8693 token exchange
+   `POST https://accounts.autonomic.ai/v1/auth/oidc/token`,
+   `client_id=fordpass-prod`, `subject_issuer=fordpass`,
+   `subject_token` = CAT refresh token.
+6. Garage: `GET https://api.vehicle.ford.com/api/fpcpl-user-garage-service/v1/user/garage`
+   headers `auth-token: <CAT>`, `application-id`, `country-code: USA`,
+   `locale: en-US`. Response carries vin, nickName, profile
+   (year/make/model), capabilities (remoteStart/remoteLock as
+   Display/NoDisplay), userAuthStatus.
+7. Commands: `POST https://api.autonomic.ai/v1/command/vehicles/{vin}/commands`
+   `Authorization: Bearer <TMC>`, body
+   `{"properties":{},"tags":{},"type":"remoteStart|cancelRemoteStart|lock|unlock","wakeUp":true}`.
+   **Extend is the same `remoteStart` wire command** — verified in
+   ha-fordpass (`extend_remote_start()` literally calls
+   `vehicle.remote_start()`) and pyfordpass docs; Ford's server
+   distinguishes start vs extend from current vehicle state.
+8. Confirmation + state: poll the telemetry snapshot (above) every 5 s
+   up to 90 s for the command state (`<type>Command` →
+   `value.toState` = SUCCESS / COMMAND_SUCCEEDED_ON_DEVICE /
+   COMMAND_FAILED_ON_DEVICE / EXPIRED / …), with `ignitionStatus` as a
+   secondary start signal. ha-fordpass waits on a websocket for the
+   same state; **this REST-snapshot confirmation remains the least
+   certain step** — if the snapshot doesn't include command states, the
+   app reports "sent but not confirmed" rather than false success.
+
+Tokens are stored AES-256-GCM encrypted with an Android Keystore key.
+No background polling: Ford is only contacted on tap/shortcut/refresh.
+
+## Account-lock risk — use a secondary account
+
+Unofficial clients can trigger temporary Ford account locks (both
+source projects warn about this). Recommended setup:
+
+1. Create a second Ford account with a spare email.
+2. In the Ford app on your main account, invite that email as an
+   additional driver for both cars.
+3. Accept the invites (sign into the Ford app / web as the second
+   account once), confirm both cars show as authorized.
+4. Sign into Car Remote with the second account.
+
+## Mustang not starting in the Ford app
+
+As of Dec 24, 2026 only the Escape remote-starts in the Ford app. The
+app shows whatever capability Ford reports for the Mustang and hides
+Start everywhere if unsupported. To try enabling:
+
+1. Ford app → add vehicle by VIN (2020 Mustang GT Premium).
+2. In the car, accept the FordPass Connect activation prompt on the
+   SYNC screen (car must be on, in coverage).
+3. Enable remote features in the Ford app / vehicle settings.
+4. If the Mustang is a manual transmission, it can never remote-start
+   (Ford only offers it on automatics) — lock/unlock may still work.
+5. Then Refresh garage in Car Remote — controls reappear automatically.
+
+## Safety
+
+Remote-start only in ventilated areas, never an enclosed garage.
+Check local idling laws. In-app Start/Unlock ask for confirmation;
+shortcut/routine/widget/watch/tile triggers execute immediately
+(that's their purpose) and always post a result notification.
+
+## First test (v2.0)
+
+1. Install `v2.0carremote.apk` over v1.0 — sign-in should persist.
+2. Open the app: both cars show state (compare fuel/lock/odometer
+   against the Ford app). Mustang shows **no Start** if Ford still
+   reports no remote start.
+3. Standing where you can see/hear the Escape: Start in-app, watch
+   Sending → Waiting for car → checkmark; countdown ring + Now Bar
+   notification appear with off time. Tap **Extend** (in-app or Now
+   Bar) and confirm the off time moves; then Stop.
+4. If the countdown doesn't reach the Now Bar pill: Developer options
+   → "Live notifications for all apps" on, start again.
+5. Add all 4 widgets; tap Start on the Escape widget and watch the
+   Sending spinner → check; check the Mustang widget hides Start.
+6. Add/refresh the QS tiles: Escape tile shows state, tap starts, tap
+   again while running extends. Mustang tile is lock/unlock or
+   unavailable.
+7. Install `v2.0carremote-wear.apk` on the watch, open it (state
+   syncs from phone), Start the Escape from the watch; add the tile
+   and tap Start/Extend there.
+8. Run your existing Modes and Routines routine — it should still
+   work, and the shortcut list should now match capabilities
+   (Start/Extend/Stop Escape + Lock Mustang if Mustang can't start).
+
+## Disclaimer
+
+Unofficial project, not affiliated with Ford Motor Company. It uses
+Ford's undocumented cloud API, which Ford may change or block at any
+time; use at your own risk (see account-lock warning above).
+
+## License
+
+MIT — see [LICENSE](LICENSE).

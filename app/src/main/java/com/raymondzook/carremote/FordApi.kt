@@ -1,0 +1,454 @@
+package com.raymondzook.carremote
+
+import android.content.Context
+import android.net.Uri
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.security.MessageDigest
+import java.security.SecureRandom
+
+/**
+ * Ford cloud unofficial API client.
+ * Protocol per open-source implementations marq24/ha-fordpass and
+ * tatsh/pyfordpass (see README for sources):
+ *  1. Azure AD B2C authorize (PKCE) -> code on fordapp://userauthorized
+ *  2. B2C token exchange -> access_token
+ *  3. POST api.foundational.ford.com/api/token/v2/cat-with-b2c-access-token
+ *     {idpToken} -> CAT access_token + refresh_token
+ *  4. CAT refresh: POST .../cat-with-refresh-token {refresh_token}
+ *  5. TMC bearer: RFC8693 exchange at accounts.autonomic.ai/v1/auth/oidc/token
+ *     subject_token = CAT refresh token
+ *  6. Commands: POST api.autonomic.ai/v1/command/vehicles/{vin}/commands
+ *     {properties:{},tags:{},type:remoteStart|cancelRemoteStart|lock|unlock,wakeUp:true}
+ *  7. Garage: GET api.vehicle.ford.com/api/fpcpl-user-garage-service/v1/user/garage
+ *  8. Command confirmation: poll telemetry :query for command state.
+ */
+object FordApi {
+    private const val APP_ID = "BFE8C5ED-D687-4C19-A5DD-F92CDFC4503A"
+    private const val CLIENT_ID = "09852200-05fd-41f6-8c21-d36d3497dc64"
+    private const val TENANT = "4566605f-43a7-400a-946e-89cc9fdb0bd7"
+    private const val POLICY = "B2C_1A_SignInSignUp_en-US"
+    private const val REDIRECT = "fordapp://userauthorized"
+    private const val UA = "okhttp/4.12.0"
+
+    class ApiException(message: String) : Exception(message)
+
+    data class HttpResult(val code: Int, val body: String)
+
+    fun http(
+        method: String, url: String,
+        headers: Map<String, String> = emptyMap(), body: String? = null
+    ): HttpResult {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.requestMethod = method
+        conn.connectTimeout = 20000
+        conn.readTimeout = 30000
+        conn.instanceFollowRedirects = false
+        conn.setRequestProperty("user-agent", UA)
+        for ((k, v) in headers) conn.setRequestProperty(k, v)
+        if (body != null) {
+            conn.doOutput = true
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+        }
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val text = stream?.let {
+            BufferedReader(InputStreamReader(it, Charsets.UTF_8)).readText()
+        } ?: ""
+        conn.disconnect()
+        return HttpResult(code, text)
+    }
+
+    private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+
+    fun newCodeVerifier(): String {
+        val bytes = ByteArray(48)
+        SecureRandom().nextBytes(bytes)
+        return Base64.encodeToString(bytes, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+    }
+
+    fun authorizeUrl(codeVerifier: String): String {
+        val digest = MessageDigest.getInstance("SHA-256").digest(codeVerifier.toByteArray(Charsets.US_ASCII))
+        val challenge = Base64.encodeToString(digest, Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+        val params = listOf(
+            "redirect_uri" to REDIRECT,
+            "response_type" to "code",
+            "scope" to "$CLIENT_ID openid",
+            "max_age" to "3600",
+            "code_challenge" to challenge,
+            "code_challenge_method" to "S256",
+            "client_id" to CLIENT_ID,
+            "language_code" to "en-US",
+            "ford_application_id" to APP_ID,
+            "country_code" to "USA"
+        ).joinToString("&") { "${it.first}=${enc(it.second)}" }
+        return "https://login.ford.com/$TENANT/$POLICY/oauth2/v2.0/authorize?$params"
+    }
+
+    /** Exchange auth code -> B2C token -> CAT pair; store encrypted. */
+    fun completeLogin(ctx: Context, code: String, codeVerifier: String) {
+        val form = listOf(
+            "grant_type" to "authorization_code",
+            "code" to code,
+            "redirect_uri" to REDIRECT,
+            "client_id" to CLIENT_ID,
+            "code_verifier" to codeVerifier,
+            "scope" to "$CLIENT_ID openid"
+        ).joinToString("&") { "${it.first}=${URLEncoder.encode(it.second, "UTF-8")}" }
+        val tok = http(
+            "POST",
+            "https://login.ford.com/$TENANT/$POLICY/oauth2/v2.0/token",
+            mapOf("content-type" to "application/x-www-form-urlencoded"), form
+        )
+        if (tok.code !in 200..299) throw ApiException("Ford sign-in token exchange failed (HTTP ${tok.code}). Try signing in again.")
+        val b2c = JSONObject(tok.body).optString("access_token")
+        if (b2c.isBlank()) throw ApiException("Ford sign-in returned no token. Try again.")
+        val cat = http(
+            "POST",
+            "https://api.foundational.ford.com/api/token/v2/cat-with-b2c-access-token",
+            mapOf("application-id" to APP_ID, "content-type" to "application/json"),
+            JSONObject().put("idpToken", b2c).toString()
+        )
+        if (cat.code !in 200..299) throw ApiException("Ford session setup failed (HTTP ${cat.code}). Try signing in again.")
+        val obj = JSONObject(cat.body)
+        val access = obj.optString("access_token")
+        val refresh = obj.optString("refresh_token")
+        if (access.isBlank() || refresh.isBlank()) throw ApiException("Ford session setup returned incomplete tokens.")
+        Store.saveTokens(ctx, access, refresh)
+    }
+
+    private fun jwtExp(token: String): Long {
+        return try {
+            val parts = token.split(".")
+            if (parts.size < 2) return 0
+            var payload = parts[1].replace('-', '+').replace('_', '/')
+            while (payload.length % 4 != 0) payload += "="
+            JSONObject(String(Base64.decode(payload, Base64.DEFAULT), Charsets.UTF_8)).optLong("exp", 0)
+        } catch (e: Exception) {
+            0
+        }
+    }
+
+    /** Ensure a fresh CAT; refresh if expiring within 2 minutes. Returns CAT. */
+    fun ensureCat(ctx: Context): String {
+        val refresh = Store.getCatRefresh(ctx)
+            ?: throw ApiException("Not signed in. Open Car Remote and sign in to Ford.")
+        val cat = Store.getCat(ctx)
+        val now = System.currentTimeMillis() / 1000
+        if (cat != null && jwtExp(cat) > now + 120) return cat
+        val res = http(
+            "POST",
+            "https://api.foundational.ford.com/api/token/v2/cat-with-refresh-token",
+            mapOf("application-id" to APP_ID, "content-type" to "application/json"),
+            JSONObject().put("refresh_token", refresh).toString()
+        )
+        if (res.code !in 200..299) {
+            throw ApiException("Ford session expired (HTTP ${res.code}). Open Car Remote and sign in again.")
+        }
+        val obj = JSONObject(res.body)
+        val access = obj.optString("access_token")
+        val newRefresh = obj.optString("refresh_token")
+        if (access.isBlank()) throw ApiException("Ford session refresh returned no token. Sign in again.")
+        Store.saveTokens(ctx, access, newRefresh.ifBlank { null })
+        return access
+    }
+
+    /** Mint a short-lived TMC bearer from the CAT refresh token. */
+    fun tmcBearer(ctx: Context): String {
+        ensureCat(ctx)
+        val refresh = Store.getCatRefresh(ctx)
+            ?: throw ApiException("Not signed in. Open Car Remote and sign in to Ford.")
+        val form = listOf(
+            "client_id" to "fordpass-prod",
+            "grant_type" to "urn:ietf:params:oauth:grant-type:token-exchange",
+            "subject_issuer" to "fordpass",
+            "subject_token" to refresh,
+            "subject_token_type" to "urn:ietf:params:oauth:token-type:jwt"
+        ).joinToString("&") { "${it.first}=${URLEncoder.encode(it.second, "UTF-8")}" }
+        val res = http(
+            "POST", "https://accounts.autonomic.ai/v1/auth/oidc/token",
+            mapOf("content-type" to "application/x-www-form-urlencoded"), form
+        )
+        if (res.code !in 200..299) throw ApiException("Ford command authorization failed (HTTP ${res.code}). Sign in again if this repeats.")
+        val token = JSONObject(res.body).optString("access_token")
+        if (token.isBlank()) throw ApiException("Ford command authorization returned no token.")
+        return token
+    }
+
+    fun fetchGarage(ctx: Context): List<Vehicle> {
+        val cat = ensureCat(ctx)
+        val res = http(
+            "GET",
+            "https://api.vehicle.ford.com/api/fpcpl-user-garage-service/v1/user/garage",
+            mapOf(
+                "auth-token" to cat,
+                "application-id" to APP_ID,
+                "country-code" to "USA",
+                "locale" to "en-US"
+            )
+        )
+        if (res.code !in 200..299) throw ApiException("Could not load your Ford garage (HTTP ${res.code}).")
+        val existing = Store.vehicles(ctx).associateBy { it.vin }
+        val vehicles = mutableListOf<Vehicle>()
+        val root = try { JSONObject(res.body) } catch (e: Exception) { null }
+        val arr: JSONArray? = when {
+            root == null -> try { JSONArray(res.body) } catch (e: Exception) { null }
+            root.has("vehicles") -> root.optJSONArray("vehicles")
+            root.has("garage") -> root.optJSONArray("garage")
+            else -> null
+        }
+        if (arr != null) {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val vin = o.optString("vin").uppercase()
+                if (vin.isBlank()) continue
+                val profile = o.optJSONObject("profile")
+                val year = profile?.optString("year") ?: o.optString("year")
+                val model = profile?.optString("model") ?: o.optString("model")
+                val make = profile?.optString("make") ?: "Ford"
+                val nick = o.optString("nickName")
+                val caps = o.optJSONObject("capabilities")
+                val detail = listOf(year, make, model).filter { !it.isNullOrBlank() }.joinToString(" ")
+                val defaultLabel = when {
+                    model.contains("Escape", true) -> "Escape"
+                    model.contains("Mustang", true) -> "Mustang"
+                    nick.isNotBlank() -> nick
+                    model.isNotBlank() -> model
+                    else -> "Vehicle ${vin.takeLast(4)}"
+                }
+                vehicles.add(
+                    Vehicle(
+                        vin = vin,
+                        label = existing[vin]?.label ?: defaultLabel,
+                        detail = detail.ifBlank { vin },
+                        remoteStartCap = caps?.optString("remoteStart") ?: "",
+                        remoteLockCap = caps?.optString("remoteLock") ?: "",
+                        authStatus = o.optString("userAuthStatus")
+                    )
+                )
+            }
+        }
+        if (vehicles.isEmpty()) throw ApiException("Ford garage returned no vehicles for this account.")
+        Store.saveVehicles(ctx, vehicles)
+        return vehicles
+    }
+
+    private const val SNAPSHOT_BODY =
+        "{\"includeMetrics\":[\"metrics\",\"customMetrics\",\"configurations\",\"states\",\"events\",\"commands\",\"messages\"]}"
+
+    /** One telemetry snapshot; parses + caches state. No polling. */
+    fun fetchState(ctx: Context, vehicle: Vehicle): CarState {
+        val bearer = tmcBearer(ctx)
+        return fetchStateWithBearer(ctx, vehicle, bearer)
+            ?: throw ApiException("Ford returned no state for ${vehicle.label}.")
+    }
+
+    fun fetchStateWithBearer(ctx: Context, vehicle: Vehicle, bearer: String): CarState? {
+        val res = http(
+            "POST",
+            "https://api.autonomic.ai/v1beta/telemetry/sources/fordpass/vehicles/${vehicle.vin}:query",
+            mapOf("authorization" to "Bearer $bearer", "content-type" to "application/json"),
+            SNAPSHOT_BODY
+        )
+        if (res.code !in 200..299) {
+            throw ApiException("Could not read ${vehicle.label} state (HTTP ${res.code}).")
+        }
+        val state = CarState.parse(vehicle.vin, res.body)
+        if (state != null) Store.saveState(ctx, state)
+        return state
+    }
+
+    data class CommandOutcome(val success: Boolean, val message: String)
+
+    /**
+     * Send a command and poll telemetry for confirmation up to ~90s.
+     * command: remoteStart | cancelRemoteStart | lock | unlock
+     */
+    fun sendCommand(
+        ctx: Context, vehicle: Vehicle, command: String,
+        onPhase: (String) -> Unit = {}
+    ): CommandOutcome {
+        // Extend is the same wire command as start (ha-fordpass
+        // extend_remote_start() literally calls vehicle.remote_start();
+        // pyfordpass documents the identical body) — Ford's server
+        // distinguishes start vs extend from current vehicle state.
+        val wire = if (command == "extendRemoteStart") "remoteStart" else command
+        onPhase("sending")
+        val bearer = tmcBearer(ctx)
+        val body = JSONObject().apply {
+            put("properties", JSONObject())
+            put("tags", JSONObject())
+            put("type", wire)
+            put("wakeUp", true)
+        }.toString()
+        val res = http(
+            "POST",
+            "https://api.autonomic.ai/v1/command/vehicles/${vehicle.vin}/commands",
+            mapOf("authorization" to "Bearer $bearer", "content-type" to "application/json"),
+            body
+        )
+        if (res.code !in 200..205) {
+            return finish(ctx, vehicle, bearer, CommandOutcome(false, fordError(res, vehicle, command)))
+        }
+        val commandId = try {
+            val o = JSONObject(res.body)
+            listOf("id", "commandId", "correlationId").firstNotNullOfOrNull {
+                o.optString(it).ifBlank { null }
+            }
+        } catch (e: Exception) {
+            null
+        }
+        // Poll telemetry for the command state (ha-fordpass waits on the
+        // websocket equivalent of this state; REST :query returns a snapshot).
+        val stateKey = wire + "Command"
+        onPhase("waiting")
+        val deadline = System.currentTimeMillis() + 90_000
+        var sawPending = false
+        while (System.currentTimeMillis() < deadline) {
+            Thread.sleep(5000)
+            try {
+                val t = http(
+                    "POST",
+                    "https://api.autonomic.ai/v1beta/telemetry/sources/fordpass/vehicles/${vehicle.vin}:query",
+                    mapOf("authorization" to "Bearer $bearer", "content-type" to "application/json"),
+                    SNAPSHOT_BODY
+                )
+                if (t.code in 200..299) {
+                    CarState.parse(vehicle.vin, t.body)?.let { Store.saveState(ctx, it) }
+                    val toState = findCommandState(t.body, stateKey, commandId)
+                    when {
+                        toState == null -> { /* state not present yet */ }
+                        toState in listOf("SUCCESS", "COMMAND_SUCCEEDED_ON_DEVICE") ->
+                            return finish(ctx, vehicle, bearer, CommandOutcome(true, successText(vehicle, command)))
+                        toState in listOf("COMMAND_FAILED_ON_DEVICE", "FAILURE") ->
+                            return finish(ctx, vehicle, bearer, CommandOutcome(false, "${vehicle.label} rejected the ${verb(command)} command. Check the Ford app for details."))
+                        toState == "EXPIRED" ->
+                            return finish(ctx, vehicle, bearer, CommandOutcome(false, "${verb(command).replaceFirstChar { it.uppercase() }} command for ${vehicle.label} expired — car may be out of coverage or asleep."))
+                        else -> sawPending = true
+                    }
+                    // Ignition check as a secondary signal for start/stop.
+                    if (command == "remoteStart" && ignitionOn(t.body)) {
+                        return finish(ctx, vehicle, bearer, CommandOutcome(true, successText(vehicle, command)))
+                    }
+                }
+            } catch (e: Exception) {
+                // keep polling until deadline
+            }
+        }
+        val outcome = if (sawPending) {
+            CommandOutcome(false, "Command sent to ${vehicle.label} but not confirmed within 90 seconds. Check the car / Ford app.")
+        } else {
+            CommandOutcome(false, "Command sent to ${vehicle.label} but Ford gave no confirmation. Check the car / Ford app before retrying.")
+        }
+        return finish(ctx, vehicle, bearer, outcome)
+    }
+
+    /** One final snapshot after a command so state/shutoff are fresh. */
+    private fun finish(ctx: Context, vehicle: Vehicle, bearer: String, outcome: CommandOutcome): CommandOutcome {
+        try { fetchStateWithBearer(ctx, vehicle, bearer) } catch (e: Exception) { /* keep outcome */ }
+        return outcome
+    }
+
+    fun verb(command: String): String = when (command) {
+        "remoteStart" -> "start"
+        "extendRemoteStart" -> "extend"
+        "cancelRemoteStart" -> "stop"
+        "lock" -> "lock"
+        "unlock" -> "unlock"
+        else -> command
+    }
+
+    private fun successText(v: Vehicle, command: String): String = when (command) {
+        "remoteStart" -> "${v.label} started."
+        "extendRemoteStart" -> "${v.label} run time extended."
+        "cancelRemoteStart" -> "${v.label} stopped."
+        "lock" -> "${v.label} locked."
+        "unlock" -> "${v.label} unlocked."
+        else -> "${v.label}: ${verb(command)} succeeded."
+    }
+
+    private fun fordError(res: HttpResult, v: Vehicle, command: String): String {
+        val hint = when (res.code) {
+            401, 403 -> "Authorization refused — sign in again, or this account may not be authorized for ${v.label}."
+            404 -> "Ford doesn't recognize ${v.label} for remote commands — it may not be activated or equipped."
+            429 -> "Ford is rate-limiting requests. Wait a few minutes before retrying."
+            else -> "Ford returned HTTP ${res.code}."
+        }
+        return "Could not ${verb(command)} ${v.label}. $hint"
+    }
+
+    /** Recursively search JSON text for the command state's toState. */
+    private fun findCommandState(json: String, stateKey: String, commandId: String?): String? {
+        return try {
+            val root = JSONObject(json)
+            findIn(root, stateKey, commandId)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun findIn(node: Any?, stateKey: String, commandId: String?): String? {
+        when (node) {
+            is JSONObject -> {
+                val cmd = node.optJSONObject(stateKey)
+                if (cmd != null) {
+                    val idOk = commandId == null ||
+                        cmd.optString("commandId").isBlank() ||
+                        cmd.optString("commandId") == commandId
+                    if (idOk) {
+                        val value = cmd.optJSONObject("value")
+                        val toState = value?.optString("toState")?.uppercase()
+                        if (!toState.isNullOrBlank()) return toState
+                    }
+                }
+                val keys = node.keys()
+                while (keys.hasNext()) {
+                    val r = findIn(node.opt(keys.next()), stateKey, commandId)
+                    if (r != null) return r
+                }
+            }
+            is JSONArray -> {
+                for (i in 0 until node.length()) {
+                    val r = findIn(node.opt(i), stateKey, commandId)
+                    if (r != null) return r
+                }
+            }
+        }
+        return null
+    }
+
+    private fun ignitionOn(json: String): Boolean {
+        return try {
+            val root = JSONObject(json)
+            var found = false
+            fun walk(node: Any?) {
+                if (found) return
+                when (node) {
+                    is JSONObject -> {
+                        val ig = node.optJSONObject("ignitionStatus")
+                        val v = ig?.optString("value")?.uppercase()
+                        if (v == "ON" || v == "START") { found = true; return }
+                        val keys = node.keys()
+                        while (keys.hasNext()) walk(node.opt(keys.next()))
+                    }
+                    is JSONArray -> for (i in 0 until node.length()) walk(node.opt(i))
+                }
+            }
+            walk(root)
+            found
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    fun parseRedirectCode(url: String): String? {
+        if (!url.startsWith(REDIRECT)) return null
+        return Uri.parse(url).getQueryParameter("code")
+    }
+}

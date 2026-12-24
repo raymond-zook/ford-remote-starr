@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="14dp" android:background="@drawable/bg_widget_escape">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <ImageView android:id="@+id/w_car_img" android:layout_width="76dp" android:layout_height="34dp" android:src="@drawable/ic_car_escape" android:contentDescription="Car"/>
+        <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:paddingLeft="8dp">
+            <TextView android:id="@+id/w_name" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Escape" android:textColor="#FFFFFF" android:textSize="19sp" android:textStyle="bold"/>
+            <TextView android:id="@+id/w_pill" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="● Off" android:textColor="#FFFFFF" android:textSize="12sp" android:background="@drawable/bg_pill_off" android:paddingLeft="10dp" android:paddingRight="10dp" android:paddingTop="3dp" android:paddingBottom="3dp"/>
+        </LinearLayout>
+        <TextView android:id="@+id/w_refresh" android:layout_width="44dp" android:layout_height="44dp" android:text="⟳" android:textColor="#FFFFFF" android:textSize="20sp" android:gravity="center" android:background="@drawable/bg_btn_plain" android:contentDescription="Refresh state"/>
+    </LinearLayout>
+    <TextView android:id="@+id/w_state" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="—" android:textColor="#E3F2FD" android:textSize="13sp" android:paddingTop="6dp"/>
+    <TextView android:id="@+id/w_countdown" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textColor="#A5D6A7" android:textSize="14sp" android:textStyle="bold" android:visibility="gone"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="4dp">
+        <TextView android:id="@+id/w_fuel" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Fuel —" android:textColor="#FFFFFF" android:textSize="13sp"/>
+        <ProgressBar android:id="@+id/w_fuel_bar" style="?android:attr/progressBarStyleHorizontal" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginLeft="8dp" android:max="100" android:progress="0"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="4dp">
+        <ImageView android:id="@+id/w_spinner" android:layout_width="22dp" android:layout_height="22dp" android:visibility="gone" android:contentDescription="Working"/>
+        <TextView android:id="@+id/w_feedback" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textColor="#BBDEFB" android:textSize="13sp" android:paddingLeft="6dp"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/w_row_start" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="6dp">
+        <TextView android:id="@+id/w_start" android:layout_width="0dp" android:layout_height="50dp" android:layout_weight="1" android:text="▶ Start" android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" android:gravity="center" android:background="@drawable/bg_btn_start"/>
+        <TextView android:id="@+id/w_extend" android:layout_width="0dp" android:layout_height="50dp" android:layout_weight="1" android:layout_marginLeft="8dp" android:text="+ Extend" android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" android:gravity="center" android:background="@drawable/bg_btn_extend" android:visibility="gone"/>
+        <TextView android:id="@+id/w_stop" android:layout_width="0dp" android:layout_height="50dp" android:layout_weight="1" android:layout_marginLeft="8dp" android:text="■ Stop" android:textColor="#FFFFFF" android:textSize="16sp" android:textStyle="bold" android:gravity="center" android:background="@drawable/bg_btn_stop"/>
+    </LinearLayout>
+    <LinearLayout android:id="@+id/w_row_lock" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:paddingTop="8dp">
+        <TextView android:id="@+id/w_lock" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1" android:text="Lock" android:textColor="#FFFFFF" android:textSize="15sp" android:gravity="center" android:background="@drawable/bg_btn_lock"/>
+        <TextView android:id="@+id/w_unlock" android:layout_width="0dp" android:layout_height="46dp" android:layout_weight="1" android:layout_marginLeft="8dp" android:text="Unlock" android:textColor="#FFFFFF" android:textSize="15sp" android:gravity="center" android:background="@drawable/bg_btn_plain"/>
+    </LinearLayout>
+    <TextView android:id="@+id/w_note" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textColor="#FFCC80" android:textSize="12sp" android:paddingTop="6dp" android:visibility="gone"/>
+    <TextView android:id="@+id/w_age" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="" android:textColor="#90CAF9" android:textSize="11sp" android:paddingTop="4dp"/>
+</LinearLayout>

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- API 36 Live Update promotion; ignored on older OS -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <application android:name=".App" android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:label="Car Remote" android:supportsRtl="true" android:theme="@style/Theme.CarRemote" android:usesCleartextTraffic="false">
+        <meta-data android:name="com.google.android.gms.version" android:value="@integer/google_play_services_version" />
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+        <activity android:name=".LoginActivity" android:exported="false" />
+        <activity android:name=".QuickStartConfigActivity" android:exported="true" android:label="Quick-start car">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
+        </activity>
+        <!-- No-UI entry point for Modes and Routines shortcuts. -->
+        <activity android:name=".ActionActivity" android:excludeFromRecents="true" android:exported="true" android:launchMode="singleInstance" android:noHistory="true" android:theme="@style/Theme.CarRemote.Action">
+            <intent-filter>
+                <action android:name="com.raymondzook.carremote.ACTION_COMMAND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+        </activity>
+        <service android:name=".CommandService" android:exported="false" android:foregroundServiceType="dataSync" />
+        <!-- Wear OS relay: watch commands in, state/results out. Tokens stay on phone. -->
+        <service android:name=".WearListenerService" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED"/>
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/carremote"/>
+            </intent-filter>
+        </service>
+        <service android:name=".EscapeTileService" android:exported="true" android:icon="@drawable/ic_car_escape" android:label="Escape" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true"/>
+        </service>
+        <service android:name=".MustangTileService" android:exported="true" android:icon="@drawable/ic_car_mustang" android:label="Mustang" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter><action android:name="android.service.quicksettings.action.QS_TILE"/></intent-filter>
+            <meta-data android:name="android.service.quicksettings.ACTIVE_TILE" android:value="true"/>
+        </service>
+        <receiver android:name=".EscapeWidget" android:exported="true" android:label="Escape control">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_escape_info"/>
+        </receiver>
+        <receiver android:name=".MustangWidget" android:exported="true" android:label="Mustang control">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_mustang_info"/>
+        </receiver>
+        <receiver android:name=".GarageWidget" android:exported="true" android:label="Garage overview">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_garage_info"/>
+        </receiver>
+        <receiver android:name=".QuickStartWidget" android:exported="true" android:label="Quick-start">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_quick_info"/>
+        </receiver>
+        <receiver android:name=".WidgetActionReceiver" android:exported="false">
+            <intent-filter><action android:name="com.raymondzook.carremote.WIDGET_ACTION"/></intent-filter>
+        </receiver>
+    </application>
+</manifest>

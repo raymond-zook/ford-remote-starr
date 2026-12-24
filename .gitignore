@@ -1,0 +1,21 @@
+# Build outputs
+build/
+*/build/
+.gradle/
+.kotlin/
+*.apk
+*.aab
+# Signing secrets — never commit
+*.jks
+*.keystore
+signing.properties
+SIGNING.local.md
+local.properties
+# Vendored dependency binaries (32MB; fetched from google()/mavenCentral() on a
+# clean checkout, or see README "Offline builds")
+local-maven/
+# IDE / OS
+.idea/
+*.iml
+.DS_Store
+captures/

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Car Remote</string>
+    <string name="widget_escape_desc">Escape state, start/extend/stop, lock/unlock</string>
+    <string name="widget_mustang_desc">Mustang state and supported remote controls</string>
+    <string name="widget_garage_desc">Both cars at a glance with quick start/stop</string>
+    <string name="widget_quick_desc">One big start button for your chosen car</string>
+</resources>

@@ -1,0 +1,504 @@
+package com.raymondzook.carremote
+
+import android.app.Activity
+import android.app.Application
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ShortcutInfo
+import android.content.pm.ShortcutManager
+import android.graphics.drawable.Icon
+import android.os.Build
+import android.os.IBinder
+import android.service.quicksettings.Tile
+import android.service.quicksettings.TileService
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.Executors
+
+object Notify {
+    private const val CHANNEL = "carremote_results"
+    fun ensureChannel(ctx: Context) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(CHANNEL) == null) {
+            nm.createNotificationChannel(
+                NotificationChannel(CHANNEL, "Car command results", NotificationManager.IMPORTANCE_DEFAULT)
+                    .apply { description = "Start/stop/lock/unlock results from shortcuts, tiles and routines" }
+            )
+        }
+    }
+
+    fun show(ctx: Context, title: String, text: String, id: Int = (System.currentTimeMillis() % 100000).toInt()) {
+        ensureChannel(ctx)
+        val open = PendingIntent.getActivity(
+            ctx, 0,
+            Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = Notification.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_power)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        ctx.getSystemService(NotificationManager::class.java).notify(id, n)
+    }
+
+    fun progress(ctx: Context, text: String): Notification {
+        ensureChannel(ctx)
+        return Notification.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_power)
+            .setContentTitle("Car Remote")
+            .setContentText(text)
+            .setOngoing(true)
+            .build()
+    }
+}
+
+/** Refresh every surface from cache (no Ford traffic). */
+object Surfaces {
+    fun refresh(ctx: Context, publishWear: Boolean = false) {
+        val app = ctx.applicationContext
+        try { Widgets.updateAll(app) } catch (e: Exception) { }
+        try { Tiles.requestListening(app) } catch (e: Exception) { }
+        try { LiveNotify.sync(app) } catch (e: Exception) { }
+        if (publishWear) try { WearSync.publish(app) } catch (e: Exception) { }
+    }
+}
+
+/** In-process command phase events for the in-app UI animation. */
+object CommandEvents {
+    fun interface Listener {
+        fun onPhase(vin: String, command: String, phase: String, message: String)
+    }
+    private val listeners = CopyOnWriteArraySet<Listener>()
+    fun add(l: Listener) { listeners.add(l) }
+    fun remove(l: Listener) { listeners.remove(l) }
+    fun emit(vin: String, command: String, phase: String, message: String = "") {
+        for (l in listeners) try { l.onPhase(vin, command, phase, message) } catch (e: Exception) { }
+    }
+}
+
+object Shortcuts {
+    /**
+     * Capability-gated dynamic shortcuts (Android cap: 4).
+     * - Both cars remote-start: Start/Stop Escape, Start/Stop Mustang
+     *   (Extend lives in app/widgets/Wear/Now Bar/QS tile).
+     * - One car remote-starts: Start/Extend/Stop for it + Lock for the
+     *   other car if it can lock (else Lock for the start car).
+     * - None remote-start: Lock/Unlock per lockable car.
+     * - Neither capability: single "Open Car Remote".
+     * Unsupported pinned shortcuts are disabled with an explanation.
+     */
+    fun publish(ctx: Context) {
+        val sm = ctx.getSystemService(ShortcutManager::class.java) ?: return
+        val vehicles = Store.vehicles(ctx)
+        val shortcuts = mutableListOf<ShortcutInfo>()
+        fun add(id: String, label: String, vin: String, command: String, carLabel: String) {
+            val intent = Intent(ctx, ActionActivity::class.java).apply {
+                action = "com.raymondzook.carremote.ACTION_COMMAND"
+                putExtra("vin", vin)
+                putExtra("command", command)
+                putExtra("label", carLabel)
+            }
+            shortcuts.add(
+                ShortcutInfo.Builder(ctx, id)
+                    .setShortLabel(label)
+                    .setLongLabel(label)
+                    .setIcon(Icon.createWithResource(ctx, R.drawable.ic_power))
+                    .setIntent(intent)
+                    .setRank(shortcuts.size)
+                    .build()
+            )
+        }
+        if (vehicles.isEmpty()) {
+            // Placeholders so Modes and Routines can see the app before login.
+            add("start_escape", "Start Escape", "", "remoteStart", "Escape")
+            add("stop_escape", "Stop Escape", "", "cancelRemoteStart", "Escape")
+            add("start_mustang", "Start Mustang", "", "remoteStart", "Mustang")
+            add("stop_mustang", "Stop Mustang", "", "cancelRemoteStart", "Mustang")
+        } else {
+            val startable = vehicles.filter { it.canRemoteStart }
+            val lockable = vehicles.filter { it.canRemoteLock }
+            when {
+                startable.size >= 2 -> for (v in startable.take(2)) {
+                    add("start_${v.vin.takeLast(6)}", "Start ${v.label}", v.vin, "remoteStart", v.label)
+                    add("stop_${v.vin.takeLast(6)}", "Stop ${v.label}", v.vin, "cancelRemoteStart", v.label)
+                }
+                startable.size == 1 -> {
+                    val v = startable[0]
+                    add("start_${v.vin.takeLast(6)}", "Start ${v.label}", v.vin, "remoteStart", v.label)
+                    add("extend_${v.vin.takeLast(6)}", "Extend ${v.label}", v.vin, "extendRemoteStart", v.label)
+                    add("stop_${v.vin.takeLast(6)}", "Stop ${v.label}", v.vin, "cancelRemoteStart", v.label)
+                    val other = lockable.firstOrNull { it.vin != v.vin }
+                        ?: lockable.firstOrNull()
+                    if (other != null) {
+                        add("lock_${other.vin.takeLast(6)}", "Lock ${other.label}", other.vin, "lock", other.label)
+                    }
+                }
+                lockable.isNotEmpty() -> for (v in lockable.take(2)) {
+                    add("lock_${v.vin.takeLast(6)}", "Lock ${v.label}", v.vin, "lock", v.label)
+                    add("unlock_${v.vin.takeLast(6)}", "Unlock ${v.label}", v.vin, "unlock", v.label)
+                }
+                else -> {
+                    val intent = Intent(ctx, MainActivity::class.java).apply {
+                        action = Intent.ACTION_VIEW
+                    }
+                    shortcuts.add(
+                        ShortcutInfo.Builder(ctx, "open_app")
+                            .setShortLabel("Open Car Remote")
+                            .setLongLabel("Open Car Remote")
+                            .setIcon(Icon.createWithResource(ctx, R.drawable.ic_power))
+                            .setIntent(intent).setRank(0).build()
+                    )
+                }
+            }
+            // Disable pinned shortcuts for unsupported actions.
+            try {
+                val disable = mutableListOf<String>()
+                for (v in vehicles) {
+                    if (!v.canRemoteStart) {
+                        disable += listOf(
+                            "start_${v.vin.takeLast(6)}", "stop_${v.vin.takeLast(6)}",
+                            "extend_${v.vin.takeLast(6)}"
+                        )
+                        if (v.label.equals("Mustang", true)) disable += listOf("start_mustang", "stop_mustang")
+                        if (v.label.equals("Escape", true)) disable += listOf("start_escape", "stop_escape")
+                    }
+                    if (!v.canRemoteLock) {
+                        disable += listOf("lock_${v.vin.takeLast(6)}", "unlock_${v.vin.takeLast(6)}")
+                    }
+                }
+                if (disable.isNotEmpty()) {
+                    sm.disableShortcuts(disable, "Not available for this car (Ford reports no such capability). Open Car Remote.")
+                }
+            } catch (e: Exception) { /* never crash */ }
+        }
+        try {
+            sm.dynamicShortcuts = shortcuts
+        } catch (e: Exception) {
+            // Shortcut publishing must never crash the app.
+        }
+    }
+}
+
+class App : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        Notify.ensureChannel(this)
+        LiveNotify.ensureChannel(this)
+        Shortcuts.publish(this)
+        Surfaces.refresh(this)
+    }
+}
+
+/** No-UI entry point for Modes and Routines shortcuts. */
+class ActionActivity : Activity() {
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        val vin = intent?.getStringExtra("vin") ?: ""
+        val command = intent?.getStringExtra("command") ?: "remoteStart"
+        val label = intent?.getStringExtra("label")
+        CommandService.start(this, vin, command, label, source = "shortcut")
+        finish()
+    }
+}
+
+/**
+ * Single command engine for app, shortcuts/routines, QS tiles, widgets,
+ * Now Bar actions and Wear relay. Capability gating is enforced here as
+ * defense in depth even if a stale surface offers an unsupported action.
+ */
+class CommandService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val vin = intent?.getStringExtra("vin") ?: ""
+        val command = intent?.getStringExtra("command") ?: "remoteStart"
+        val labelHint = intent?.getStringExtra("label")
+        val source = intent?.getStringExtra("source") ?: "app"
+        val replyNode = intent?.getStringExtra("replyNode")
+        startForeground(NOTIF_ID, Notify.progress(this, "Sending ${FordApi.verb(command)} command…"))
+        executor.execute {
+            try {
+                runCommand(vin, command, labelHint, source, replyNode)
+            } finally {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf(startId)
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun runCommand(vin: String, command: String, labelHint: String?, source: String, replyNode: String?) {
+        val vehicles = Store.vehicles(this)
+        val vehicle = vehicles.firstOrNull { it.vin == vin }
+            ?: vehicles.firstOrNull { labelHint != null && it.label.equals(labelHint, true) }
+        if (vehicle == null) {
+            val msg = if (!Store.signedIn(this))
+                "Not signed in. Open Car Remote and sign in to Ford first."
+            else
+                "Vehicle not found. Open Car Remote and refresh your garage."
+            Notify.show(this, "Car Remote", msg)
+            replyNode?.let { WearSync.replyResult(this, it, false, msg, null) }
+            return
+        }
+        if (!inFlight.add(vehicle.vin)) {
+            val msg = "A command for ${vehicle.label} is already in progress — wait for its result."
+            Notify.show(this, "Car Remote", msg)
+            replyNode?.let { WearSync.replyResult(this, it, false, msg, Store.state(this, vehicle.vin)) }
+            return
+        }
+        try {
+            // Capability gating (strict: missing/ambiguous = unsupported).
+            val unsupported = when (command) {
+                "remoteStart", "cancelRemoteStart", "extendRemoteStart" -> !vehicle.canRemoteStart
+                "lock", "unlock" -> !vehicle.canRemoteLock
+                else -> false
+            }
+            if (unsupported) {
+                val what = if (command in listOf("lock", "unlock")) "remote lock/unlock" else "remote start"
+                val msg = "${vehicle.label} doesn't report $what capability in Ford's system, so the " +
+                    "${FordApi.verb(command)} command was not sent. It may need activation in the Ford app, " +
+                    "or may not be equipped (manual-transmission cars can't remote-start)."
+                fail(vehicle, command, msg, replyNode)
+                return
+            }
+            val prevShutoff = Store.state(this, vehicle.vin)?.shutoffAt
+            val outcome = FordApi.sendCommand(this, vehicle, command) { phase ->
+                Store.setWidgetPhase(
+                    this, vehicle.vin, phase,
+                    if (phase == "sending") "Sending…" else "Waiting for car…"
+                )
+                CommandEvents.emit(vehicle.vin, command, phase)
+                Widgets.updateAll(this)
+                Widgets.animateFeedback(this)
+                Tiles.requestListening(this)
+            }
+            var message = outcome.message
+            if (outcome.success) {
+                when (command) {
+                    "remoteStart", "extendRemoteStart" -> {
+                        val st = Store.state(this, vehicle.vin)
+                        if (st?.shutoffAt == null || st.shutoffAt <= System.currentTimeMillis()) {
+                            // No countdown from Ford: labeled estimate.
+                            val base = if (command == "extendRemoteStart" && prevShutoff != null &&
+                                prevShutoff > System.currentTimeMillis()
+                            ) prevShutoff else System.currentTimeMillis()
+                            Store.setEstimatedShutoff(
+                                this, vehicle.vin,
+                                base + Store.startDurationMin(this) * 60_000L
+                            )
+                        }
+                        val now = Store.state(this, vehicle.vin)
+                        now?.shutoffAt?.let {
+                            message += " Off at ${Fmt.clock(it)}" +
+                                if (now.shutoffEstimated) " (estimated)." else "."
+                        }
+                        LiveNotify.start(this, vehicle)
+                    }
+                    "cancelRemoteStart" -> {
+                        Store.clearShutoff(this, vehicle.vin)
+                        Store.state(this, vehicle.vin)?.let {
+                            Store.saveState(this, it.copy(ignition = "OFF", shutoffAt = null))
+                        }
+                        LiveNotify.turnedOff(this, vehicle)
+                    }
+                }
+                Store.setWidgetPhase(this, vehicle.vin, "success", shortResult(command, true))
+                CommandEvents.emit(vehicle.vin, command, "success", message)
+            } else {
+                Store.setWidgetPhase(this, vehicle.vin, "failure", shortResult(command, false))
+                CommandEvents.emit(vehicle.vin, command, "failure", message)
+            }
+            Store.setLastResult(this, vehicle.vin, stamp(message))
+            // In-app commands already show the result; still notify for
+            // every source so locked-screen/routine use is covered (v1).
+            Notify.show(this, if (outcome.success) "Car Remote ✓" else "Car Remote ✗", message)
+            replyNode?.let {
+                WearSync.replyResult(this, it, outcome.success, message, Store.state(this, vehicle.vin))
+            }
+        } catch (e: FordApi.ApiException) {
+            fail(vehicle, command, e.message ?: "Failed", replyNode)
+        } catch (e: Exception) {
+            fail(
+                vehicle, command,
+                "Could not ${FordApi.verb(command)} ${vehicle.label}: ${e.message ?: "network error"}. Check mobile data and try again.",
+                replyNode
+            )
+        } finally {
+            inFlight.remove(vehicle.vin)
+            Surfaces.refresh(this, publishWear = true)
+            Widgets.schedulePhaseClear(this, vehicle.vin)
+        }
+    }
+
+    private fun fail(vehicle: Vehicle, command: String, msg: String, replyNode: String?) {
+        Store.setLastResult(this, vehicle.vin, stamp(msg))
+        Store.setWidgetPhase(this, vehicle.vin, "failure", "Failed")
+        CommandEvents.emit(vehicle.vin, command, "failure", msg)
+        Notify.show(this, "Car Remote ✗", msg)
+        replyNode?.let { WearSync.replyResult(this, it, false, msg, Store.state(this, vehicle.vin)) }
+    }
+
+    private fun shortResult(command: String, ok: Boolean): String = when (command) {
+        "remoteStart" -> if (ok) "Started ✓" else "Start failed"
+        "extendRemoteStart" -> if (ok) "Extended ✓" else "Extend failed — may already be at max run time"
+        "cancelRemoteStart" -> if (ok) "Stopped ✓" else "Stop failed"
+        "lock" -> if (ok) "Locked ✓" else "Lock failed"
+        "unlock" -> if (ok) "Unlocked ✓" else "Unlock failed"
+        else -> if (ok) "Done ✓" else "Failed"
+    }
+
+    private fun stamp(text: String): String {
+        val fmt = SimpleDateFormat("MMM d, h:mm a", Locale.US)
+        return "$text (${fmt.format(Date())})"
+    }
+
+    companion object {
+        private const val NOTIF_ID = 4242
+        private val executor = Executors.newCachedThreadPool()
+        private val inFlight: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+        fun isInFlight(vin: String): Boolean = inFlight.contains(vin)
+
+        fun start(
+            ctx: Context, vin: String, command: String, labelHint: String? = null,
+            source: String = "app", replyNode: String? = null
+        ) {
+            // Immediate widget feedback before the service even starts.
+            val v = Store.vehicles(ctx).firstOrNull { it.vin == vin }
+                ?: Store.vehicles(ctx).firstOrNull { labelHint != null && it.label.equals(labelHint, true) }
+            if (v != null) {
+                Store.setWidgetPhase(ctx, v.vin, "sending", "Sending…")
+                Widgets.updateAll(ctx)
+                Widgets.animateFeedback(ctx)
+            }
+            val intent = Intent(ctx, CommandService::class.java).apply {
+                putExtra("vin", vin)
+                putExtra("command", command)
+                putExtra("label", labelHint)
+                putExtra("source", source)
+                putExtra("replyNode", replyNode)
+            }
+            try {
+                if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(intent)
+                else ctx.startService(intent)
+            } catch (e: Exception) {
+                Notify.show(ctx, "Car Remote ✗", "Could not start command service: ${e.message}")
+            }
+        }
+    }
+}
+
+object Tiles {
+    fun requestListening(ctx: Context) {
+        try {
+            TileService.requestListeningState(ctx, ComponentName(ctx, EscapeTileService::class.java))
+            TileService.requestListeningState(ctx, ComponentName(ctx, MustangTileService::class.java))
+        } catch (e: Exception) { /* tiles may not be added */ }
+    }
+}
+
+/**
+ * Dynamic QS tile per car: silhouette icon, vehicle name, live-state
+ * subtitle. Tap: off → Start, running → Extend (Stop via Now Bar /
+ * widget / app). No remote start → repurposed to lock/unlock toggle if
+ * supported, else UNAVAILABLE with explanation. Cache-only on panel
+ * open — no Ford fetch.
+ */
+abstract class CarTileService(private val labelHint: String) : TileService() {
+    override fun onStartListening() {
+        super.onStartListening()
+        refreshTile()
+    }
+
+    private fun refreshTile() {
+        val vehicle = Store.vehicles(this).firstOrNull { it.label.equals(labelHint, true) }
+        val st = vehicle?.let { Store.state(this, it.vin) }
+        qsTile?.apply {
+            label = vehicle?.label ?: labelHint
+            icon = Icon.createWithResource(
+                this@CarTileService,
+                if (labelHint.equals("Mustang", true)) R.drawable.ic_car_mustang else R.drawable.ic_car_escape
+            )
+            val sending = vehicle != null && CommandService.isInFlight(vehicle.vin)
+            when {
+                !Store.signedIn(this@CarTileService) -> {
+                    state = Tile.STATE_UNAVAILABLE
+                    if (Build.VERSION.SDK_INT >= 29) subtitle = "Sign in first"
+                }
+                vehicle == null -> {
+                    state = Tile.STATE_UNAVAILABLE
+                    if (Build.VERSION.SDK_INT >= 29) subtitle = "Not in garage"
+                }
+                vehicle.canRemoteStart -> {
+                    state = if (st?.running == true) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+                    if (Build.VERSION.SDK_INT >= 29) subtitle = when {
+                        sending -> "Sending…"
+                        st?.remoteStartActive == true ->
+                            "Running · off in ${Fmt.countdown(st.shutoffRemainingMs())} · tap to extend"
+                        st?.running == true -> "Running · tap to extend"
+                        st?.lockState == "LOCKED" -> "Off · Locked · tap to start"
+                        st?.lockState == "UNLOCKED" -> "Off · Unlocked · tap to start"
+                        else -> "Tap to start"
+                    }
+                }
+                vehicle.canRemoteLock -> {
+                    icon = Icon.createWithResource(this@CarTileService, R.drawable.ic_lock)
+                    state = if (st?.lockState == "LOCKED") Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+                    if (Build.VERSION.SDK_INT >= 29) subtitle = when {
+                        sending -> "Sending…"
+                        st?.lockState == "LOCKED" -> "Locked · tap to unlock"
+                        st?.lockState == "UNLOCKED" -> "Unlocked · tap to lock"
+                        else -> "No remote start · tap to lock"
+                    }
+                }
+                else -> {
+                    state = Tile.STATE_UNAVAILABLE
+                    if (Build.VERSION.SDK_INT >= 29) subtitle = "No remote features"
+                }
+            }
+            updateTile()
+        }
+    }
+
+    override fun onClick() {
+        super.onClick()
+        val vehicle = Store.vehicles(this).firstOrNull { it.label.equals(labelHint, true) }
+        if (vehicle == null || !Store.signedIn(this)) {
+            Notify.show(this, "Car Remote", "Open Car Remote and sign in / refresh garage first.")
+            return
+        }
+        val st = Store.state(this, vehicle.vin)
+        when {
+            vehicle.canRemoteStart -> {
+                val cmd = if (st?.running == true) "extendRemoteStart" else "remoteStart"
+                CommandService.start(this, vehicle.vin, cmd, labelHint, source = "tile")
+            }
+            vehicle.canRemoteLock -> {
+                val cmd = if (st?.lockState == "LOCKED") "unlock" else "lock"
+                CommandService.start(this, vehicle.vin, cmd, labelHint, source = "tile")
+            }
+            else -> Notify.show(
+                this, "Car Remote",
+                "${vehicle.label} has no remote start or remote lock in Ford's system. " +
+                    "Activate it in the Ford app / car screen, then refresh the garage in Car Remote."
+            )
+        }
+        refreshTile()
+    }
+}
+
+class EscapeTileService : CarTileService("Escape")
+class MustangTileService : CarTileService("Mustang")
