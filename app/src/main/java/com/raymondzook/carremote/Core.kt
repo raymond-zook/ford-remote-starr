@@ -341,15 +341,28 @@ class CommandService : Service() {
                 when (command) {
                     "remoteStart", "extendRemoteStart" -> {
                         val st = Store.state(this, vehicle.vin)
-                        if (st?.shutoffAt == null || st.shutoffAt <= System.currentTimeMillis()) {
-                            // No countdown from Ford: labeled estimate.
+                        val nowMs = System.currentTimeMillis()
+                        val durMs = Store.startDurationMin(this) * 60_000L
+                        // Sanity-validate Ford's shutoff (v3.1: stale
+                        // countdown showed 8 min right after a start
+                        // with a 15-min setting). Fresh start: remaining
+                        // must be ~the full duration. Extend: must push
+                        // past the previous shutoff. Otherwise use a
+                        // labeled estimate: confirmation + setting.
+                        val fordOk = when {
+                            st?.shutoffAt == null -> false
+                            command == "remoteStart" ->
+                                st.shutoffAt >= nowMs + durMs - 120_000 &&
+                                    st.shutoffAt <= nowMs + durMs + 16 * 60_000L
+                            else ->
+                                st.shutoffAt > nowMs + 60_000 &&
+                                    (prevShutoff == null || st.shutoffAt > prevShutoff)
+                        }
+                        if (!fordOk) {
                             val base = if (command == "extendRemoteStart" && prevShutoff != null &&
-                                prevShutoff > System.currentTimeMillis()
-                            ) prevShutoff else System.currentTimeMillis()
-                            Store.setEstimatedShutoff(
-                                this, vehicle.vin,
-                                base + Store.startDurationMin(this) * 60_000L
-                            )
+                                prevShutoff > nowMs
+                            ) prevShutoff else nowMs
+                            Store.setEstimatedShutoff(this, vehicle.vin, base + durMs)
                         }
                         val now = Store.state(this, vehicle.vin)
                         now?.shutoffAt?.let {
@@ -469,6 +482,11 @@ object Tiles {
  * open — no Ford fetch.
  */
 abstract class CarTileService(private val labelHint: String) : TileService() {
+    override fun onTileAdded() {
+        super.onTileAdded()
+        refreshTile()
+    }
+
     override fun onStartListening() {
         super.onStartListening()
         refreshTile()
@@ -479,9 +497,12 @@ abstract class CarTileService(private val labelHint: String) : TileService() {
         val st = vehicle?.let { Store.state(this, it.vin) }
         qsTile?.apply {
             label = vehicle?.label ?: labelHint
+            // v3.1: Raymond's silhouette as white-on-alpha mask, NEW
+            // resource names — Samsung caches QS tile icons by
+            // resource, so reusing ic_tile_* kept the old icon.
             icon = Icon.createWithResource(
                 this@CarTileService,
-                if (labelHint.equals("Mustang", true)) R.drawable.ic_tile_mustang else R.drawable.ic_tile_escape
+                if (labelHint.equals("Mustang", true)) R.drawable.tile_mustang_v31 else R.drawable.tile_escape_v31
             )
             val sending = vehicle != null && CommandService.isInFlight(vehicle.vin)
             when {
@@ -506,7 +527,7 @@ abstract class CarTileService(private val labelHint: String) : TileService() {
                     }
                 }
                 vehicle.canRemoteLock -> {
-                    icon = Icon.createWithResource(this@CarTileService, R.drawable.ic_lock)
+                    // Keep the car silhouette icon (v3.1); subtitle says lock.
                     state = if (st?.lockState == "LOCKED") Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
                     if (Build.VERSION.SDK_INT >= 29) subtitle = when {
                         sending -> "Sending…"

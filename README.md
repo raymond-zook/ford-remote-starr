@@ -7,7 +7,20 @@ Settings tiles, a Now Bar / Live Update shut-off countdown, and app
 shortcuts Samsung Modes and Routines can trigger (Then → Open an app or
 do an app action → Car Remote).
 
-Package `com.raymondzook.carremote`, v3.0 (versionCode 12), phone
+Package `com.raymondzook.carremote`, v3.1 (versionCode 13), phone
+
+v3.1: fix "Couldn't add widget" — v2.9's `<Space>` spacers are not
+RemoteViews-legal and the launcher host rejected those layouts;
+spacers are weighted LinearLayouts, widget updates fall back
+full → small → minimal layout, and size-map bitmap caps are smaller.
+QS tiles use the owner's silhouette art as white-on-alpha icons under
+new resource names (`tile_*_v31`, cache-busting) and re-listen on
+tile add / every app open. Also: command-confirmation polling uses
+the same 502 fallback chain as refresh (it previously POSTed only the
+502-prone `:query` endpoint, so starts worked but never confirmed)
+and accepts ignition/lock/shutoff state as proof; Ford's countdown
+timer is sanity-validated (stale leftovers discarded, never
+resurrected) with a labeled confirmation+setting estimate otherwise.
 minSdk 29, Wear minSdk 30.
 
 ## Building

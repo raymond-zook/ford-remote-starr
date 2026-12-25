@@ -21,7 +21,8 @@
         <ImageView android:id="@+id/w_spinner" android:layout_width="18dp" android:layout_height="18dp" android:visibility="gone" android:contentDescription="Working"/>
         <TextView android:id="@+id/w_feedback" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" android:textColor="#B3E5FC" android:textSize="12sp" android:paddingLeft="6dp" android:maxLines="1" android:ellipsize="end"/>
     </LinearLayout>
-    <Space android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"/>
+    <!-- Weighted spacer: LinearLayout only — Space/View are NOT RemoteViews-legal and made the host show "Couldn't add widget" (v3.1). -->
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical"/>
     <LinearLayout android:id="@+id/w_row_start" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.2" android:minHeight="42dp" android:orientation="horizontal" android:paddingTop="4dp">
         <TextView android:id="@+id/w_start" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:text="▶ Start" android:textColor="#FFFFFF" android:shadowColor="#CC000000" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="3" android:textSize="16sp" android:textStyle="bold" android:gravity="center" android:background="@drawable/bg_btn_start"/>
         <TextView android:id="@+id/w_extend" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:layout_marginLeft="8dp" android:text="+ Extend" android:textColor="#FFFFFF" android:shadowColor="#CC000000" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="3" android:textSize="16sp" android:textStyle="bold" android:gravity="center" android:background="@drawable/bg_btn_extend" android:visibility="gone"/>

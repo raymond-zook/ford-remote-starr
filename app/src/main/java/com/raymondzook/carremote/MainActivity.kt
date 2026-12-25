@@ -117,6 +117,9 @@ class MainActivity : Activity() {
         CommandEvents.add(phaseListener)
         handler.post(ticker)
         render()
+        // Every app open: redraw widgets + force QS tiles to re-listen
+        // so icon/label/subtitle refresh after an app update (v3.1).
+        Surfaces.refresh(this)
         maybeRefreshState(force = false)
     }
 

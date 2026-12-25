@@ -108,6 +108,25 @@ def to_icon(img, blank_corner=False):
     return out
 
 
+def to_tile_icon(icon):
+    """QS tile icon: pure-white alpha mask of the silhouette on a
+    square canvas (system tints it). New resource names tile_*_v31
+    bust Samsung's cached tile icon from earlier versions."""
+    alpha = icon.getchannel("A")
+    side = 192
+    out = Image.new("RGBA", (side, side), (255, 255, 255, 0))
+    w = int(side * 0.94)
+    h = max(1, int(w * icon.height / icon.width))
+    if h > side:
+        h = side
+        w = max(1, int(h * icon.width / icon.height))
+    mask = alpha.resize((w, h), Image.LANCZOS)
+    white = Image.new("RGBA", (w, h), (255, 255, 255, 255))
+    white.putalpha(mask)
+    out.alpha_composite(white, ((side - w) // 2, (side - h) // 2))
+    return out
+
+
 def save(name, icon):
     rel = f"app/src/main/res/drawable-nodpi/{name}.png"
     dest = os.path.join(ROOT, rel)
@@ -124,14 +143,16 @@ def main():
     pair = from_zip()
     if pair:
         mustang, escape = pair
-        save("shortcut_mustang", to_icon(mustang))
-        save("shortcut_escape", to_icon(escape))
+        m_icon, e_icon = to_icon(mustang), to_icon(escape)
         print("shortcut icons: from zip")
     else:
         top, bottom = split_halves(Image.open(SRC))
-        save("shortcut_mustang", to_icon(top, blank_corner=True))
-        save("shortcut_escape", to_icon(bottom))
+        m_icon, e_icon = to_icon(top, blank_corner=True), to_icon(bottom)
         print("shortcut icons: from JPG crop")
+    save("shortcut_mustang", m_icon)
+    save("shortcut_escape", e_icon)
+    save("tile_mustang_v31", to_tile_icon(m_icon))
+    save("tile_escape_v31", to_tile_icon(e_icon))
 
 
 if __name__ == "__main__":

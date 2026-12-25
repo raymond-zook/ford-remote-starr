@@ -273,16 +273,19 @@ object Store {
         return try { CarState.fromJson(JSONObject(raw)) } catch (e: Exception) { null }
     }
 
-    /** Record estimated shutoff after a confirmed start/extend (no timer from Ford). */
+    /**
+     * Record estimated shutoff after a confirmed start/extend. Always
+     * replaces: caller only invokes this when Ford's timer is missing
+     * or failed sanity validation (v3.1 — previously a bogus Ford
+     * shutoff could not be overridden because it wasn't "estimated").
+     */
     fun setEstimatedShutoff(ctx: Context, vin: String, atMs: Long) {
         prefs(ctx).edit().putLong("shutoff_$vin", atMs).apply()
         state(ctx, vin)?.let {
-            if (it.shutoffAt == null || it.shutoffEstimated) {
-                prefs(ctx).edit().putString(
-                    "state_$vin",
-                    it.copy(shutoffAt = atMs, shutoffEstimated = true).toJson().toString()
-                ).apply()
-            }
+            prefs(ctx).edit().putString(
+                "state_$vin",
+                it.copy(shutoffAt = atMs, shutoffEstimated = true).toJson().toString()
+            ).apply()
         }
     }
 

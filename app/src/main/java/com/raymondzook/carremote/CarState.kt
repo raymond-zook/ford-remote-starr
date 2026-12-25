@@ -196,13 +196,27 @@ data class CarState(
                 }
 
                 // Remote-start shutoff: countdown seconds + metric updateTime.
+                // v3.1 validation — a stale countdown must never become a
+                // fresh timer (Raymond: live notification said 8 min with
+                // a 15-min setting; that was a previous run's leftover
+                // 480s resurrected by the old "if past, now+countdown"
+                // fallback):
+                //  - ignition not ON/START => countdown is leftover, ignore
+                //  - countdown sane range only (max ~30 min with extend)
+                //  - remaining = countdown minus snapshot age; if the
+                //    metric is old and already expired, discard, don't
+                //    resurrect. Future updateTime clamps to fetch time.
                 var shutoff: Long? = null
                 val countdown = num("remoteStartCountdownTimer")
-                if (countdown != null && countdown > 0) {
+                val ignitionNow = str("ignitionStatus")
+                if (countdown != null && countdown > 0 && countdown <= 1860 &&
+                    (ignitionNow == "ON" || ignitionNow == "START")
+                ) {
                     val mObj = metric("remoteStartCountdownTimer") as? JSONObject
-                    val base = parseIso(mObj?.optString("updateTime")) ?: fetchedAt
-                    shutoff = base + (countdown * 1000).toLong()
-                    if (shutoff <= fetchedAt) shutoff = fetchedAt + (countdown * 1000).toLong()
+                    var base = parseIso(mObj?.optString("updateTime")) ?: fetchedAt
+                    if (base > fetchedAt + 60_000) base = fetchedAt
+                    val candidate = base + (countdown * 1000).toLong()
+                    if (candidate > fetchedAt) shutoff = candidate
                 }
 
                 CarState(

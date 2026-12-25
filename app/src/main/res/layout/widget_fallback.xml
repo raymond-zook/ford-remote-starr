@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bulletproof fallback if a full widget build/update ever fails:
+     RemoteViews-legal views only, no bitmaps, tap opens the app.
+     Host must never show "Couldn't add widget" (v3.1). -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/f_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center" android:padding="12dp"
+    android:background="@drawable/bg_widget_garage">
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Car Remote" android:textColor="#FFFFFF" android:textSize="18sp"
+        android:textStyle="bold" android:maxLines="1"/>
+    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:text="Tap to open" android:textColor="#B3E5FC" android:textSize="13sp"
+        android:maxLines="1"/>
+</LinearLayout>

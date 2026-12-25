@@ -513,6 +513,22 @@ object FordApi {
     )
 
     fun fetchStateWithBearer(ctx: Context, vehicle: Vehicle, bearer: String): CarState? {
+        val body = telemetryBody(vehicle, bearer)
+        val state = CarState.parse(vehicle.vin, body)
+        if (state != null) Store.saveState(ctx, state)
+        return state
+    }
+
+    /**
+     * One fresh telemetry snapshot body, with the 502 fallback chain.
+     * Used by refresh AND by command-confirmation polling (v3.1: the
+     * poll previously POSTed :query only, so when Ford 502'd that
+     * endpoint the command worked but confirmation never arrived,
+     * even though refresh succeeded via the legacy GET fallback).
+     * Always a fresh request — never coalesced with the refresh
+     * single-flight, which could return pre-command state.
+     */
+    fun telemetryBody(vehicle: Vehicle, bearer: String): String {
         val url =
             "https://api.autonomic.ai/v1beta/telemetry/sources/fordpass/vehicles/${vehicle.vin}:query"
         var res = httpRetry("POST", url, telemetryHeaders(bearer), SNAPSHOT_BODY)
@@ -553,9 +569,7 @@ object FordApi {
                 res.code, "telemetry", snippet(res.body, vehicle.vin)
             )
         }
-        val state = CarState.parse(vehicle.vin, res.body)
-        if (state != null) Store.saveState(ctx, state)
-        return state
+        return res.body
     }
 
     /** Best-effort GET /v1/inventory/vehicles:getByVin (app sequence). */
@@ -610,39 +624,63 @@ object FordApi {
         } catch (e: Exception) {
             null
         }
-        // Poll telemetry for the command state (ha-fordpass waits on the
-        // websocket equivalent of this state; REST :query returns a snapshot).
+        // Poll telemetry for confirmation (ha-fordpass waits on the
+        // websocket equivalent; REST snapshot here). v3.1: each poll is
+        // a FRESH telemetryBody() call — full 502 fallback chain, never
+        // coalesced with a refresh single-flight (pre-command state).
+        // Confirmation signals, any one suffices: command SUCCESS,
+        // ignition ON (start), shutoff pushed out (extend), ignition
+        // OFF (stop), lock state matching (lock/unlock). Ford often
+        // omits the command-state field on the legacy path, so vehicle
+        // state itself is proof.
         val stateKey = wire + "Command"
+        val pre = Store.state(ctx, vehicle.vin)
         onPhase("waiting")
         val deadline = System.currentTimeMillis() + 90_000
         var sawPending = false
+        var pollBearer = bearer
+        var refreshedBearer = false
         while (System.currentTimeMillis() < deadline) {
             Thread.sleep(5000)
             try {
-                val t = http(
-                    "POST",
-                    "https://api.autonomic.ai/v1beta/telemetry/sources/fordpass/vehicles/${vehicle.vin}:query",
-                    mapOf("authorization" to "Bearer $bearer", "content-type" to "application/json"),
-                    SNAPSHOT_BODY
-                )
-                if (t.code in 200..299) {
-                    CarState.parse(vehicle.vin, t.body)?.let { Store.saveState(ctx, it) }
-                    val toState = findCommandState(t.body, stateKey, commandId)
-                    when {
-                        toState == null -> { /* state not present yet */ }
-                        toState in listOf("SUCCESS", "COMMAND_SUCCEEDED_ON_DEVICE") ->
-                            return finish(ctx, vehicle, bearer, CommandOutcome(true, successText(vehicle, command)))
-                        toState in listOf("COMMAND_FAILED_ON_DEVICE", "FAILURE") ->
-                            return finish(ctx, vehicle, bearer, CommandOutcome(false, "${vehicle.label} rejected the ${verb(command)} command. Check the Ford app for details."))
-                        toState == "EXPIRED" ->
-                            return finish(ctx, vehicle, bearer, CommandOutcome(false, "${verb(command).replaceFirstChar { it.uppercase() }} command for ${vehicle.label} expired — car may be out of coverage or asleep."))
-                        else -> sawPending = true
-                    }
-                    // Ignition check as a secondary signal for start/stop.
-                    if (command == "remoteStart" && ignitionOn(t.body)) {
-                        return finish(ctx, vehicle, bearer, CommandOutcome(true, successText(vehicle, command)))
-                    }
+                val body = telemetryBody(vehicle, pollBearer)
+                val st = CarState.parse(vehicle.vin, body)
+                if (st != null) Store.saveState(ctx, st)
+                val toState = findCommandState(body, stateKey, commandId)
+                when {
+                    toState == null -> { /* state not present yet */ }
+                    toState in listOf("SUCCESS", "COMMAND_SUCCEEDED_ON_DEVICE") ->
+                        return finish(ctx, vehicle, pollBearer, CommandOutcome(true, successText(vehicle, command)))
+                    toState in listOf("COMMAND_FAILED_ON_DEVICE", "FAILURE") ->
+                        return finish(ctx, vehicle, pollBearer, CommandOutcome(false, "${vehicle.label} rejected the ${verb(command)} command. Check the Ford app for details."))
+                    toState == "EXPIRED" ->
+                        return finish(ctx, vehicle, pollBearer, CommandOutcome(false, "${verb(command).replaceFirstChar { it.uppercase() }} command for ${vehicle.label} expired — car may be out of coverage or asleep."))
+                    else -> sawPending = true
                 }
+                val confirmed = when (command) {
+                    "remoteStart" ->
+                        st?.ignition == "ON" || st?.ignition == "START" ||
+                            ignitionOn(body) || st?.remoteStartActive == true
+                    "extendRemoteStart" ->
+                        (st?.shutoffAt != null && pre?.shutoffAt != null &&
+                            st.shutoffAt > pre.shutoffAt + 60_000) ||
+                            (pre?.shutoffAt == null && st?.remoteStartActive == true)
+                    "cancelRemoteStart" ->
+                        pre?.running == true && st?.ignition == "OFF" &&
+                            st.remoteStartActive != true
+                    "lock" -> st?.lockState == "LOCKED"
+                    "unlock" -> st?.lockState == "UNLOCKED"
+                    else -> false
+                }
+                if (confirmed) {
+                    return finish(ctx, vehicle, pollBearer, CommandOutcome(true, successText(vehicle, command)))
+                }
+            } catch (e: ApiException) {
+                if (e.code == 401 && !refreshedBearer) {
+                    refreshedBearer = true
+                    try { pollBearer = tmcBearer(ctx) } catch (x: Exception) { }
+                }
+                // keep polling until deadline
             } catch (e: Exception) {
                 // keep polling until deadline
             }

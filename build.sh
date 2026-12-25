@@ -28,7 +28,10 @@ fi
 if [ -f art/shortcut-source.jpg ] || [ -f art/car-silhouettes.zip ]; then
   python3 art/process_shortcuts.py
 fi
-~/workspace/toolchain/gradle-8.9/bin/gradle --no-daemon --offline --max-workers=1 -Dkotlin.compiler.execution.strategy=in-process :app:assembleRelease :wear:assembleRelease
+# --no-daemon + in-process Kotlin (also in gradle.properties): daemons
+# listen on random localhost ports -> approval-card spam every build.
+# NB: -P (project property), not -D — -D never reached the Kotlin plugin.
+~/workspace/toolchain/gradle-8.9/bin/gradle --no-daemon --offline --max-workers=1 -Pkotlin.compiler.execution.strategy=in-process -Dorg.gradle.daemon=false :app:assembleRelease :wear:assembleRelease
 cp app/build/outputs/apk/release/app-release.apk ~/workspace/your_files/v${VER}carremote.apk
 cp wear/build/outputs/apk/release/wear-release.apk ~/workspace/your_files/v${VER}carremote-wear.apk
 AAPT2=$ANDROID_HOME/build-tools/35.0.0/aapt2

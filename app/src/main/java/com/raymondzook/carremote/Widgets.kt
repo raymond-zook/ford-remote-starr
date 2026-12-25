@@ -51,10 +51,29 @@ object Widgets {
             GarageWidget::class.java, QuickStartWidget::class.java
         )) {
             val ids = mgr.getAppWidgetIds(ComponentName(app, cls))
-            for (id in ids) {
-                try { mgr.updateAppWidget(id, build(app, cls, id)) } catch (e: Exception) { }
-            }
+            for (id in ids) updateOne(app, mgr, cls, id)
         }
+    }
+
+    /**
+     * Push one widget with a defensive fallback chain: full size-map
+     * build → single small bucket → minimal fallback layout. A failed
+     * update must never leave the host showing "Couldn't add widget"
+     * (v2.9's <Space> spacers were not RemoteViews-legal and did
+     * exactly that; layouts are fixed, this is belt-and-suspenders).
+     */
+    fun updateOne(ctx: Context, mgr: AppWidgetManager, cls: Class<*>, id: Int) {
+        try {
+            mgr.updateAppWidget(id, build(ctx, cls, id)); return
+        } catch (e: Exception) { }
+        try {
+            mgr.updateAppWidget(id, buildOne(ctx, cls, id, Bucket.SMALL)); return
+        } catch (e: Exception) { }
+        try {
+            val rv = RemoteViews(ctx.packageName, R.layout.widget_fallback)
+            rv.setOnClickPendingIntent(R.id.f_root, openApp(ctx, 7000 + id))
+            mgr.updateAppWidget(id, rv)
+        } catch (e: Exception) { }
     }
 
     fun animateFeedback(ctx: Context) {
@@ -332,7 +351,8 @@ object Widgets {
         )
         setCarImage(
             rv, R.id.w_car_img, vehicle, mustang,
-            when (bucket) { Bucket.SMALL -> 240; Bucket.MEDIUM -> 320; Bucket.LARGE -> 420 }
+            // v3.1: smaller caps — size map parcels all 3 buckets at once.
+            when (bucket) { Bucket.SMALL -> 160; Bucket.MEDIUM -> 240; Bucket.LARGE -> 320 }
         )
         val st = vehicle?.let { Store.state(ctx, it.vin) }
         rv.setTextViewText(R.id.w_name, vehicle?.label ?: "Pick a car")
@@ -472,7 +492,8 @@ object Widgets {
             val state = ids[i][3]; val pillId = ids[i][4]; val act = ids[i][5]
             setCarImage(
                 rv, img, vehicle, mustang = i != 0,
-                when (bucket) { Bucket.SMALL -> 200; Bucket.MEDIUM -> 260; Bucket.LARGE -> 340 }
+                // v3.1: 2 cars x 3 buckets parcel together — keep small.
+                when (bucket) { Bucket.SMALL -> 140; Bucket.MEDIUM -> 200; Bucket.LARGE -> 260 }
             )
             rv.setTextViewText(name, vehicle?.label ?: if (i == 0) "Escape" else "Mustang")
             if (bucket == Bucket.LARGE) {
@@ -544,7 +565,7 @@ object Widgets {
             vehicle?.label?.contains("Mustang", true) == true
         setCarImage(
             rv, R.id.q_img, vehicle, mustang,
-            when (bucket) { Bucket.SMALL -> 240; Bucket.MEDIUM -> 320; Bucket.LARGE -> 420 }
+            when (bucket) { Bucket.SMALL -> 160; Bucket.MEDIUM -> 240; Bucket.LARGE -> 320 }
         )
         rv.setTextViewText(R.id.q_name, vehicle?.label ?: "No car")
         pill(rv, R.id.q_pill, vehicle, st)
@@ -624,9 +645,7 @@ object Widgets {
 
 abstract class BaseWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
-        for (id in ids) {
-            try { mgr.updateAppWidget(id, Widgets.build(ctx, javaClass, id)) } catch (e: Exception) { }
-        }
+        for (id in ids) Widgets.updateOne(ctx, mgr, javaClass, id)
     }
     override fun onDeleted(ctx: Context, ids: IntArray) {
         for (id in ids) Store.clearWidgetVin(ctx, id)
@@ -634,7 +653,7 @@ abstract class BaseWidget : AppWidgetProvider() {
     override fun onAppWidgetOptionsChanged(
         ctx: Context, mgr: AppWidgetManager, id: Int, newOptions: Bundle?
     ) {
-        try { mgr.updateAppWidget(id, Widgets.build(ctx, javaClass, id)) } catch (e: Exception) { }
+        Widgets.updateOne(ctx, mgr, javaClass, id)
     }
 }
 

@@ -2,7 +2,7 @@ import java.util.Properties
 plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
     namespace = "com.raymondzook.carremote.wear"; compileSdk = 35; buildToolsVersion = "35.0.0"
-    defaultConfig { applicationId = "com.raymondzook.carremote"; minSdk = 30; targetSdk = 35; versionCode = 12; versionName = "3.0" }
+    defaultConfig { applicationId = "com.raymondzook.carremote"; minSdk = 30; targetSdk = 35; versionCode = 13; versionName = "3.1" }
     lint { checkReleaseBuilds = false }
     signingConfigs { create("release") { val sp = Properties(); val sf = file("../signing.properties"); if (sf.exists()) sf.inputStream().use { sp.load(it) }; storeFile = file("../" + (sp.getProperty("storeFile") ?: "car-remote-release.jks")); storePassword = sp.getProperty("storePassword") ?: ""; keyAlias = sp.getProperty("keyAlias") ?: ""; keyPassword = sp.getProperty("keyPassword") ?: "" } }
     buildTypes { release { signingConfig = signingConfigs.getByName("release"); isMinifyEnabled = false; isShrinkResources = false }; debug { isMinifyEnabled = false } }
