@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Notification small icon (v3.6): Raymond-approved exact round power
+     button as a white monochrome silhouette (Android tints the alpha
+     mask in the status bar). Same 108-unit path as the launcher
+     foreground; the path's own margins give proper status-icon padding
+     at 24dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,22 a32,32 0 1,0 0.01,0 M54,30 a24,24 0 1,1 -0.01,0 M50,16 h8 v30 h-8 z" />
+</vector>

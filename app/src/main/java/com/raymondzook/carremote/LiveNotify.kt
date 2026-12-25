@@ -99,7 +99,7 @@ object LiveNotify {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val n = Notification.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_power)
+            .setSmallIcon(R.drawable.ic_stat_power)
             .setContentTitle("${vehicle.label} turned off")
             .setContentText("Remote start ended.")
             .setContentIntent(open)
@@ -183,7 +183,7 @@ object LiveNotify {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val b = Notification.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_power)
+            .setSmallIcon(R.drawable.ic_stat_power)
             // Exactly ONE timer (v3.4, Raymond's call): title is
             // "<Car> is on" and the system chronometer beside it is
             // the single countdown. Previously the title also carried

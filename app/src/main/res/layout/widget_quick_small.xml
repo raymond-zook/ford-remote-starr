@@ -11,12 +11,13 @@
             android:textStyle="bold" android:paddingLeft="7dp" android:maxLines="1" android:ellipsize="end"/>
         <TextView android:id="@+id/q_pill" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="● Off" android:textColor="#FFFFFF" android:textSize="10sp"
-            android:background="@drawable/bg_pill_off" android:paddingLeft="7dp" android:paddingRight="7dp"
+            android:gravity="center" android:includeFontPadding="false"
+            android:background="@drawable/bg_pill_off" android:paddingLeft="9dp" android:paddingRight="9dp" android:paddingTop="2dp" android:paddingBottom="2dp"
             android:maxLines="1" android:ellipsize="end"/>
     </LinearLayout>
     <TextView android:id="@+id/q_big" android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1" android:layout_marginTop="8dp" android:text="▶ START"
-        android:textColor="#FFFFFF" android:textSize="19sp" android:textStyle="bold" android:gravity="center"
+        android:textColor="#FFFFFF" android:textSize="19sp" android:textStyle="bold" android:gravity="center" android:includeFontPadding="false"
         android:background="@drawable/bg_btn_start" android:maxLines="1" android:ellipsize="end"/>
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="5dp">

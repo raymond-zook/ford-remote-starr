@@ -13,8 +13,9 @@
             android:shadowColor="#CC000000" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="3"/>
         <TextView android:id="@+id/w_pill" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="● Off" android:textColor="#FFFFFF" android:textSize="11sp"
-            android:background="@drawable/bg_pill_off" android:paddingLeft="8dp" android:paddingRight="8dp"
-            android:paddingTop="2dp" android:paddingBottom="2dp" android:maxLines="1" android:ellipsize="end"/>
+            android:gravity="center" android:includeFontPadding="false"
+            android:background="@drawable/bg_pill_off" android:paddingLeft="10dp" android:paddingRight="10dp"
+            android:paddingTop="3dp" android:paddingBottom="3dp" android:maxLines="1" android:ellipsize="end"/>
         <TextView android:id="@+id/w_countdown" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="" android:textColor="#D9E8C9" android:textSize="11sp" android:textStyle="bold"
             android:maxLines="1" android:ellipsize="end" android:visibility="gone"/>
@@ -29,6 +30,6 @@
     </LinearLayout>
     <TextView android:id="@+id/w_start" android:layout_width="82dp" android:layout_height="52dp"
         android:text="▶ Start" android:textColor="#FFFFFF" android:textSize="15sp" android:textStyle="bold"
-        android:gravity="center" android:background="@drawable/bg_btn_start" android:maxLines="1"
+        android:gravity="center" android:includeFontPadding="false" android:background="@drawable/bg_btn_start" android:maxLines="1"
         android:shadowColor="#CC000000" android:shadowDx="0" android:shadowDy="1" android:shadowRadius="3"/>
 </LinearLayout>

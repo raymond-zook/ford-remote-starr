@@ -48,7 +48,7 @@ object Notify {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val n = Notification.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_power)
+            .setSmallIcon(R.drawable.ic_stat_power)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
@@ -61,7 +61,7 @@ object Notify {
     fun progress(ctx: Context, text: String): Notification {
         ensureChannel(ctx)
         return Notification.Builder(ctx, CHANNEL)
-            .setSmallIcon(R.drawable.ic_power)
+            .setSmallIcon(R.drawable.ic_stat_power)
             .setContentTitle("Car Remote")
             .setContentText(text)
             .setOngoing(true)

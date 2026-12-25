@@ -22,15 +22,16 @@
         </LinearLayout>
         <TextView android:id="@+id/g1_pill" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="● Off" android:textColor="#FFFFFF" android:textSize="12sp" android:maxLines="1"
-            android:background="@drawable/bg_pill_off" android:paddingLeft="10dp" android:paddingRight="10dp"
-            android:paddingTop="4dp" android:paddingBottom="4dp"/>
+            android:gravity="center" android:includeFontPadding="false"
+            android:background="@drawable/bg_pill_off" android:paddingLeft="12dp" android:paddingRight="12dp"
+            android:paddingTop="5dp" android:paddingBottom="5dp"/>
         <TextView android:id="@+id/g1_action" android:layout_width="88dp" android:layout_height="match_parent"
             android:layout_marginLeft="10dp" android:text="▶ Start" android:textColor="#FFFFFF" android:textSize="15sp"
-            android:textStyle="bold" android:gravity="center" android:background="@drawable/bg_btn_start"/>
+            android:textStyle="bold" android:gravity="center" android:includeFontPadding="false" android:background="@drawable/bg_btn_start"/>
     </LinearLayout>
     <LinearLayout android:id="@+id/g2_body" android:layout_width="match_parent" android:layout_height="0dp"
         android:layout_weight="1" android:minHeight="64dp"
-        android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="10dp">
+        android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="8dp">
         <ImageView android:id="@+id/g2_img" android:layout_width="140dp" android:layout_height="60dp"
             android:src="@drawable/ic_car_mustang" android:contentDescription="Second car"/>
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
@@ -44,11 +45,12 @@
         </LinearLayout>
         <TextView android:id="@+id/g2_pill" android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text="● Off" android:textColor="#FFFFFF" android:textSize="12sp" android:maxLines="1"
-            android:background="@drawable/bg_pill_off" android:paddingLeft="10dp" android:paddingRight="10dp"
-            android:paddingTop="4dp" android:paddingBottom="4dp"/>
+            android:gravity="center" android:includeFontPadding="false"
+            android:background="@drawable/bg_pill_off" android:paddingLeft="12dp" android:paddingRight="12dp"
+            android:paddingTop="5dp" android:paddingBottom="5dp"/>
         <TextView android:id="@+id/g2_action" android:layout_width="88dp" android:layout_height="match_parent"
             android:layout_marginLeft="10dp" android:text="▶ Start" android:textColor="#FFFFFF" android:textSize="15sp"
-            android:textStyle="bold" android:gravity="center" android:background="@drawable/bg_btn_start"/>
+            android:textStyle="bold" android:gravity="center" android:includeFontPadding="false" android:background="@drawable/bg_btn_start"/>
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="44dp"
         android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="6dp">
@@ -59,6 +61,7 @@
             android:paddingLeft="6dp" android:maxLines="1" android:ellipsize="end"/>
         <TextView android:id="@+id/g_refresh" android:layout_width="42dp" android:layout_height="42dp"
             android:text="⟳" android:textColor="#FFFFFF" android:textSize="22sp" android:gravity="center"
+            android:includeFontPadding="false" android:padding="0dp"
             android:background="@drawable/bg_btn_plain" android:contentDescription="Refresh state"/>
     </LinearLayout>
     <TextView android:id="@+id/g_age" android:layout_width="match_parent" android:layout_height="wrap_content"

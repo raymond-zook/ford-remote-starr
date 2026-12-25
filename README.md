@@ -7,7 +7,24 @@ Settings tiles, a Now Bar / Live Update shut-off countdown, and app
 shortcuts Samsung Modes and Routines can trigger (Then → Open an app or
 do an app action → Car Remote).
 
-Package `com.raymondzook.carremote`, v3.4 (versionCode 16), phone
+Package `com.raymondzook.carremote`, v3.6 (versionCode 18), phone
+
+v3.6: notification small icon is now the exact round power button
+as a white monochrome silhouette (`ic_stat_power`, same 108-unit
+path as the launcher foreground; Android tints the alpha mask in
+the status bar) on all notifications — live countdown, turned-off,
+command results/failures, and the foreground progress notice.
+Previously a generic power glyph. Nothing else changes.
+
+v3.5: widget alignment polish, all buckets. Status pill text
+centered (gravity center, symmetric padding, font padding trimmed);
+refresh glyph centered in its pill the same way. Car-widget action
+pills are a uniform grid: both rows equal weight/min-height/text
+size, gaps via marginTop (paddingTop was shrinking one row), and
+symmetric side margins on every button so columns align flush
+across rows even when Start/Extend swap visibility (the old
+marginLeft-only-on-right-buttons shifted the top row). Garage rows
+equalized top padding. Nothing else changes.
 
 v3.4: live notification shows exactly one timer. Title is now
 "<Car> is on" (was "turns off in mm:ss", which duplicated the
