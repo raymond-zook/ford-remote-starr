@@ -20,8 +20,9 @@ import java.util.concurrent.CopyOnWriteArraySet
  * Live Update APIs (Notification.ProgressStyle, setShortCriticalText,
  * setRequestPromotedOngoing) are invoked reflectively when present on the
  * device, plus the promoted-ongoing extra. On older OS it degrades to an
- * ongoing notification with a system chronometer counting down to shutoff
- * + depleting progress bar. Countdown is computed locally from the shutoff
+ * ongoing notification: title "<Car> is on", the system chronometer
+ * as the single countdown timer, + depleting progress bar (v3.4 —
+ * title previously duplicated the chronometer). Countdown is computed locally from the shutoff
  * time (telemetry remoteStartCountdownTimer, or a labeled estimate) —
  * no Ford polling.
  *
@@ -183,7 +184,11 @@ object LiveNotify {
         )
         val b = Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_power)
-            .setContentTitle("${vehicle.label} turns off in $countdown$est")
+            // Exactly ONE timer (v3.4, Raymond's call): title is
+            // "<Car> is on" and the system chronometer beside it is
+            // the single countdown. Previously the title also carried
+            // "turns off in mm:ss", duplicating the chronometer.
+            .setContentTitle("${vehicle.label} is on$est")
             .setContentText("Off at ${Fmt.clock(shutoff)}$est · tap Extend for more time")
             .setContentIntent(open)
             .setOngoing(true)

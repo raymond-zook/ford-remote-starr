@@ -7,7 +7,15 @@ Settings tiles, a Now Bar / Live Update shut-off countdown, and app
 shortcuts Samsung Modes and Routines can trigger (Then → Open an app or
 do an app action → Car Remote).
 
-Package `com.raymondzook.carremote`, v3.3 (versionCode 15), phone
+Package `com.raymondzook.carremote`, v3.4 (versionCode 16), phone
+
+v3.4: live notification shows exactly one timer. Title is now
+"<Car> is on" (was "turns off in mm:ss", which duplicated the
+system chronometer beside it); the system chronometer countdown
+stays as the single timer, with the depleting progress bar,
+"Off at … · tap Extend for more time" subtext, and Extend/Stop
+actions. ProgressStyle/short-critical (Now Bar pill) path
+unchanged. Nothing else changes.
 
 v3.3: thin subtle lighter liquid-glass rim on the widget frosted
 edge (pale ice at the light-catching corner + 1dp hairline, fading
