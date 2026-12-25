@@ -21,6 +21,13 @@ data class CarState(
     val vin: String,
     val fetchedAt: Long,
     val ignition: String? = null,          // ON / OFF / START / ...
+    // Remote-start session active per Ford (countdown > 0 or
+    // remoteStartStatus active). null = Ford sent neither signal.
+    // NOTE: during a remote start ignitionStatus is normally OFF —
+    // remotely started is NOT ignition-started (vehiclepass docs;
+    // Raymond v3.1: fob/Ford-app start showed Off). Never gate the
+    // countdown on ignition.
+    val remoteStart: Boolean? = null,
     val shutoffAt: Long? = null,           // epoch ms, from countdown timer
     val shutoffEstimated: Boolean = false, // true if estimated locally
     val lockState: String? = null,         // LOCKED / UNLOCKED / PARTLY
@@ -38,15 +45,19 @@ data class CarState(
     val alarm: String? = null,
     val parkingBrake: String? = null
 ) {
-    val running: Boolean get() = ignition == "ON" || ignition == "START" || remoteStartActive
+    val running: Boolean
+        get() = ignition == "ON" || ignition == "START" || remoteStartActive ||
+            remoteStart == true
     val remoteStartActive: Boolean
-        get() = shutoffAt != null && shutoffAt > System.currentTimeMillis()
+        get() = shutoffAt != null && shutoffAt > System.currentTimeMillis() &&
+            remoteStart != false
     fun shutoffRemainingMs(now: Long = System.currentTimeMillis()): Long =
         if (shutoffAt == null) 0 else maxOf(0, shutoffAt - now)
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("vin", vin); put("fetchedAt", fetchedAt)
         ignition?.let { put("ignition", it) }
+        remoteStart?.let { put("remoteStart", it) }
         shutoffAt?.let { put("shutoffAt", it) }
         put("shutoffEstimated", shutoffEstimated)
         lockState?.let { put("lockState", it) }
@@ -78,6 +89,7 @@ data class CarState(
                 vin = o.optString("vin"),
                 fetchedAt = o.optLong("fetchedAt"),
                 ignition = o.optString("ignition").ifBlank { null },
+                remoteStart = if (o.has("remoteStart")) o.optBoolean("remoteStart") else null,
                 shutoffAt = if (o.has("shutoffAt")) o.optLong("shutoffAt").takeIf { it > 0 } else null,
                 shutoffEstimated = o.optBoolean("shutoffEstimated"),
                 lockState = o.optString("lockState").ifBlank { null },
@@ -96,23 +108,53 @@ data class CarState(
         fun parse(vin: String, body: String, fetchedAt: Long = System.currentTimeMillis()): CarState? {
             return try {
                 val root = JSONObject(body)
-                val metrics = root.optJSONObject("metrics") ?: root
-                val custom = root.optJSONObject("customMetrics")
-                fun metric(name: String): Any? =
-                    metrics.opt(name) ?: custom?.opt(name) ?: root.opt(name)
-                fun valueOf(name: String): Any? {
-                    val m = metric(name) ?: return null
-                    return if (m is JSONObject && m.has("value")) m.opt("value") else m
+                // v1beta :query envelope (pyfordpass TelemetryResponse):
+                // metrics / customMetrics / states / commands /
+                // configurations / events, each {value, updateTime}.
+                // Legacy GET may nest under vehiclestatus with
+                // {value, status, timestamp}. Search every container —
+                // v3.1 only looked in metrics/customMetrics/root, so a
+                // signal living in states/commands was invisible.
+                val legacy = root.optJSONObject("vehiclestatus")
+                    ?: root.optJSONObject("vehicleStatus")
+                val containers = listOfNotNull(
+                    root.optJSONObject("metrics"),
+                    root.optJSONObject("customMetrics"),
+                    root.optJSONObject("states"),
+                    root.optJSONObject("commands"),
+                    root.optJSONObject("configurations"),
+                    legacy, root
+                ).ifEmpty { listOf(root) }
+                fun metric(name: String): Any? {
+                    for (c in containers) c.opt(name)?.let { return it }
+                    return null
                 }
+                fun unwrap(m: Any?): Any? {
+                    var v = m
+                    var depth = 0
+                    while (v is JSONObject && v.has("value") && depth++ < 4) {
+                        v = v.opt("value")
+                    }
+                    return v
+                }
+                fun valueOf(name: String): Any? = unwrap(metric(name))
                 fun num(name: String): Double? = when (val v = valueOf(name)) {
                     is Number -> v.toDouble()
                     is String -> v.toDoubleOrNull()
-                    is JSONObject -> v.optDouble("value").takeIf { !it.isNaN() }
+                    is Boolean -> if (v) 1.0 else 0.0
                     else -> null
                 }
                 fun str(name: String): String? = when (val v = valueOf(name)) {
-                    is String -> v.uppercase().ifBlank { null }
+                    is String -> v.trim().uppercase().ifBlank { null }
+                    is Boolean -> if (v) "TRUE" else "FALSE"
+                    is Number -> v.toString()
                     else -> null
+                }
+                fun metricTime(name: String): Long? {
+                    val m = metric(name) as? JSONObject ?: return null
+                    return parseIso(m.optString("updateTime"))
+                        ?: parseIso(m.optString("timestamp"))
+                        ?: parseIso(m.optString("lastUpdated"))
                 }
                 fun arr(name: String): List<JSONObject> {
                     val m = metric(name) ?: return emptyList()
@@ -195,33 +237,74 @@ data class CarState(
                     tires[wheel] = kpa * 0.1450377
                 }
 
-                // Remote-start shutoff: countdown seconds + metric updateTime.
-                // v3.1 validation — a stale countdown must never become a
-                // fresh timer (Raymond: live notification said 8 min with
-                // a 15-min setting; that was a previous run's leftover
-                // 480s resurrected by the old "if past, now+countdown"
-                // fallback):
-                //  - ignition not ON/START => countdown is leftover, ignore
-                //  - countdown sane range only (max ~30 min with extend)
-                //  - remaining = countdown minus snapshot age; if the
-                //    metric is old and already expired, discard, don't
-                //    resurrect. Future updateTime clamps to fetch time.
-                var shutoff: Long? = null
-                val countdown = num("remoteStartCountdownTimer")
+                // Remote-start detection (v3.2). HOWEVER the car was
+                // started — this app, Ford app, or key fob — Ford
+                // reports it the same way: remoteStartCountdownTimer
+                // seconds remaining and/or remoteStartStatus active,
+                // while ignitionStatus normally stays OFF (remotely
+                // started != ignition-started). v3.1 gated the
+                // countdown on ignition ON/START, so an already-running
+                // car opened as "Off" — that was the bug.
+                // Stale-leftover guard (v3.1's 8-min timer) is the
+                // metric's own updateTime: shutoff = updateTime +
+                // countdown; a leftover from a previous run computes
+                // to the past and is discarded, never resurrected as
+                // now+countdown. Sane range only (~30 min + extend).
+                // Future updateTime (clock skew) clamps to fetch time.
                 val ignitionNow = str("ignitionStatus")
-                if (countdown != null && countdown > 0 && countdown <= 1860 &&
-                    (ignitionNow == "ON" || ignitionNow == "START")
-                ) {
-                    val mObj = metric("remoteStartCountdownTimer") as? JSONObject
-                    var base = parseIso(mObj?.optString("updateTime")) ?: fetchedAt
+                // Legacy shape: remoteStart{remoteStartDuration(min),
+                // remoteStartTime(sec remaining)}.
+                val legacyRs = metric("remoteStart") as? JSONObject
+                val countdown = num("remoteStartCountdownTimer")
+                    ?: legacyRs?.optDouble("remoteStartTime")
+                        ?.takeIf { !it.isNaN() }
+                val rsStatusRaw = valueOf("remoteStartStatus")
+                val rsStatusActive: Boolean? = when (rsStatusRaw) {
+                    null -> null
+                    is Boolean -> rsStatusRaw
+                    is Number -> rsStatusRaw.toDouble() != 0.0
+                    is String -> when (rsStatusRaw.trim().uppercase()) {
+                        "ON", "START", "STARTED", "RUNNING", "ACTIVE",
+                        "REMOTE_START", "REMOTESTART", "TRUE", "1" -> true
+                        "OFF", "STOP", "STOPPED", "INACTIVE", "FALSE", "0" -> false
+                        else -> null
+                    }
+                    else -> null
+                }
+                var shutoff: Long? = null
+                var countdownLive = false
+                if (countdown != null && countdown > 0 && countdown <= 1860) {
+                    var base = metricTime("remoteStartCountdownTimer")
+                        ?: metricTime("remoteStart") ?: fetchedAt
                     if (base > fetchedAt + 60_000) base = fetchedAt
                     val candidate = base + (countdown * 1000).toLong()
-                    if (candidate > fetchedAt) shutoff = candidate
+                    // Must still be in the future and not absurdly far.
+                    if (candidate > fetchedAt &&
+                        candidate <= fetchedAt + 1860_000L
+                    ) {
+                        shutoff = candidate
+                        countdownLive = true
+                    }
+                }
+                val remoteStart: Boolean? = when {
+                    countdownLive -> true
+                    rsStatusActive != null -> rsStatusActive
+                    // Countdown explicitly reported as 0 = no session.
+                    countdown != null -> false
+                    else -> null
+                }
+                // Driver took over with the key: remote session over
+                // even if a countdown value lingers.
+                if (ignitionNow == "ON" && rsStatusActive != true &&
+                    !countdownLive
+                ) {
+                    shutoff = null
                 }
 
                 CarState(
                     vin = vin, fetchedAt = fetchedAt,
-                    ignition = str("ignitionStatus"),
+                    ignition = ignitionNow,
+                    remoteStart = remoteStart,
                     shutoffAt = shutoff,
                     lockState = lock,
                     doorsAjar = doorsAjar,
@@ -257,7 +340,10 @@ data class CarState(
             if (s.isNullOrBlank()) return null
             val patterns = listOf(
                 "yyyy-MM-dd'T'HH:mm:ss.SSSXXX", "yyyy-MM-dd'T'HH:mm:ssXXX",
-                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", "yyyy-MM-dd'T'HH:mm:ss'Z'"
+                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                "yyyy-MM-dd'T'HH:mm:ss.SSS", "yyyy-MM-dd'T'HH:mm:ss",
+                // Legacy vehiclestatus timestamp shape.
+                "MM-dd-yyyy HH:mm:ss", "MM/dd/yyyy HH:mm:ss"
             )
             for (p in patterns) {
                 try {

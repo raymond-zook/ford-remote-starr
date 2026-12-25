@@ -206,8 +206,16 @@ object Widgets {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+    /** Phase, ignoring stale leftovers (process killed mid-feedback). */
+    private fun freshPhase(vehicle: Vehicle?): Triple<String, String, Long>? {
+        val p = vehicle?.let { Store.widgetPhase(rvContext, it.vin) } ?: return null
+        val age = System.currentTimeMillis() - p.third
+        val limit = if (p.first == "sending" || p.first == "waiting") 150_000 else 15_000
+        return if (age in 0..limit) p else null
+    }
+
     private fun pill(rv: RemoteViews, id: Int, vehicle: Vehicle?, st: CarState?) {
-        val phase = vehicle?.let { Store.widgetPhase(rvContext, it.vin) }
+        val phase = freshPhase(vehicle)
         val (text, bg) = when {
             vehicle == null -> "Sign in" to R.drawable.bg_pill_warn
             phase?.first == "sending" || phase?.first == "waiting" ->
@@ -228,7 +236,7 @@ object Widgets {
     private lateinit var rvContext: Context
 
     private fun feedback(rv: RemoteViews, spinnerId: Int, textId: Int, vehicle: Vehicle?) {
-        val phase = vehicle?.let { Store.widgetPhase(rvContext, it.vin) }
+        val phase = freshPhase(vehicle)
         when (phase?.first) {
             "sending", "waiting" -> {
                 rv.setViewVisibility(spinnerId, View.VISIBLE)
@@ -676,8 +684,8 @@ class WidgetActionReceiver : BroadcastReceiver() {
                         else Store.vehicles(ctx).filter { it.vin == vin }
                         for (v in targets) {
                             val st = Store.state(ctx, v.vin)
-                            // Throttled: at most one Ford fetch per car per 30s from widgets.
-                            if (st == null || System.currentTimeMillis() - st.fetchedAt > 30_000) {
+                            // Throttled: at most one Ford fetch per car per 15s from widgets.
+                            if (st == null || System.currentTimeMillis() - st.fetchedAt > 15_000) {
                                 try { FordApi.fetchState(ctx, v) } catch (e: Exception) {
                                     Notify.show(ctx, "Car Remote", e.message ?: "State refresh failed.")
                                 }

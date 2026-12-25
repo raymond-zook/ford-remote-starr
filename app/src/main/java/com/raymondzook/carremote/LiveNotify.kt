@@ -65,8 +65,11 @@ object LiveNotify {
             if (st != null && st.remoteStartActive && v.canRemoteStart) {
                 activeVins.add(v.vin)
                 post(app, v, st)
-            } else if (activeVins.contains(v.vin) && (st == null || !st.remoteStartActive)) {
-                // Shutoff passed or car stopped elsewhere.
+            } else {
+                // Shutoff passed or car stopped elsewhere (fob/Ford
+                // app). Cancel unconditionally: after a process
+                // restart activeVins is empty but the notification
+                // may still be posted (v3.2).
                 activeVins.remove(v.vin)
                 cancel(app, v.vin)
             }
@@ -102,7 +105,11 @@ object LiveNotify {
             .setAutoCancel(true)
             .setTimeoutAfter(60_000)
             .build()
-        ctx.getSystemService(NotificationManager::class.java).notify(notifId(vehicle.vin), n)
+        // Separate id from the ongoing countdown: Surfaces.refresh ->
+        // sync() cancels the countdown id and would instantly kill
+        // this brief "turned off" notice if they shared one (v3.2).
+        ctx.getSystemService(NotificationManager::class.java)
+            .notify(notifId(vehicle.vin) + 5000, n)
     }
 
     private fun ensureTicker(ctx: Context) {
@@ -122,7 +129,10 @@ object LiveNotify {
                         // Timer expired locally; update cache + surfaces.
                         Store.clearShutoff(ctx, vin)
                         Store.state(ctx, vin)?.let {
-                            Store.saveState(ctx, it.copy(ignition = "OFF", shutoffAt = null))
+                            Store.saveState(
+                                ctx,
+                                it.copy(ignition = "OFF", shutoffAt = null, remoteStart = false)
+                            )
                         }
                         activeVins.remove(vin)
                         turnedOff(ctx, v)

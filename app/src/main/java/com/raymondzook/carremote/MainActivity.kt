@@ -27,7 +27,10 @@ import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private lateinit var container: LinearLayout
-    private val io = Executors.newSingleThreadExecutor()
+    // Cached pool: cars refresh in parallel on open (single-flight
+    // per VIN in FordApi prevents duplicate Ford requests); a single
+    // thread made the second car wait out the first car's retries.
+    private val io = Executors.newCachedThreadPool()
     private val handler = Handler(Looper.getMainLooper())
     private var loadingState = false
     private val refreshErrors = mutableMapOf<String, String>()
@@ -344,7 +347,8 @@ class MainActivity : Activity() {
         pillRow.addView(View(this).apply {
             layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
         })
-        val ageText = text(st?.let { Fmt.age(it.fetchedAt) } ?: "never updated", 12f,
+        val ageText = text(
+            if (loadingState) "updating…" else st?.let { Fmt.age(it.fetchedAt) } ?: "never updated", 12f,
             if (st != null && System.currentTimeMillis() - st.fetchedAt > 30 * 60_000)
                 Palette.ICE else Palette.FAINT)
         pillRow.addView(ageText)
@@ -456,8 +460,11 @@ class MainActivity : Activity() {
                 })
                 c.addView(row)
             } else {
+                // No confirmation popup for Start (Raymond v3.2: "I
+                // know that I'm hitting the button") — immediate
+                // command + sending state. Unlock confirm stays.
                 c.addView(actionButton("▶  Start ${v.label}", R.drawable.bg_btn_start) {
-                    confirm(v, "remoteStart")
+                    send(v, "remoteStart")
                 })
             }
         }
@@ -627,6 +634,11 @@ class MainActivity : Activity() {
     }
 
     private fun send(v: Vehicle, command: String) {
+        // Gentle haptic tick on command taps (Raymond v3.2).
+        // performHapticFeedback respects the system haptic setting.
+        container.performHapticFeedback(
+            android.view.HapticFeedbackConstants.KEYBOARD_TAP
+        )
         rings[v.vin]?.mode = RingView.Mode.SPINNING
         phaseTexts[v.vin]?.text = "Sending…"
         CommandService.start(this, v.vin, command, v.label, source = "app")
@@ -671,8 +683,11 @@ class MainActivity : Activity() {
         if (stale.isEmpty()) return
         loadingState = true
         render()
-        io.execute {
-            for (v in stale) {
+        // Parallel per car; render as each lands so an already-running
+        // car flips to Running ASAP, surfaces sync at the end.
+        val remaining = java.util.concurrent.atomic.AtomicInteger(stale.size)
+        for (v in stale) {
+            io.execute {
                 try {
                     FordApi.fetchState(this, v)
                     refreshErrors.remove(v.vin)
@@ -680,10 +695,12 @@ class MainActivity : Activity() {
                     // Keep cached state; plain message on the card.
                     refreshErrors[v.vin] = FordApi.friendly(e)
                 }
+                if (remaining.decrementAndGet() == 0) {
+                    loadingState = false
+                    Surfaces.refresh(this, publishWear = true)
+                }
+                runOnUiThread { render() }
             }
-            loadingState = false
-            Surfaces.refresh(this, publishWear = true)
-            runOnUiThread { render() }
         }
     }
 

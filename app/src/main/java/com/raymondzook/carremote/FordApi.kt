@@ -658,16 +658,23 @@ object FordApi {
                     else -> sawPending = true
                 }
                 val confirmed = when (command) {
+                    // Remote start proof: live countdown / active
+                    // remoteStartStatus (ignition usually stays OFF
+                    // during remote start — v3.2), or ignition on.
                     "remoteStart" ->
-                        st?.ignition == "ON" || st?.ignition == "START" ||
-                            ignitionOn(body) || st?.remoteStartActive == true
+                        st?.remoteStart == true || st?.remoteStartActive == true ||
+                            st?.ignition == "ON" || st?.ignition == "START" ||
+                            ignitionOn(body)
                     "extendRemoteStart" ->
                         (st?.shutoffAt != null && pre?.shutoffAt != null &&
                             st.shutoffAt > pre.shutoffAt + 60_000) ||
                             (pre?.shutoffAt == null && st?.remoteStartActive == true)
+                    // Stop proof needs Ford's explicit inactive signal
+                    // (countdown 0 / status off): ignition OFF alone
+                    // is also true WHILE remote-started, so it would
+                    // false-confirm on the first poll.
                     "cancelRemoteStart" ->
-                        pre?.running == true && st?.ignition == "OFF" &&
-                            st.remoteStartActive != true
+                        pre?.running == true && st?.remoteStart == false
                     "lock" -> st?.lockState == "LOCKED"
                     "unlock" -> st?.lockState == "UNLOCKED"
                     else -> false
@@ -775,8 +782,12 @@ object FordApi {
                 if (found) return
                 when (node) {
                     is JSONObject -> {
-                        val ig = node.optJSONObject("ignitionStatus")
-                        val v = ig?.optString("value")?.uppercase()
+                        val ig = node.opt("ignitionStatus")
+                        val v = when (ig) {
+                            is JSONObject -> ig.optString("value")
+                            is String -> ig
+                            else -> ""
+                        }.uppercase()
                         if (v == "ON" || v == "START") { found = true; return }
                         val keys = node.keys()
                         while (keys.hasNext()) walk(node.opt(keys.next()))

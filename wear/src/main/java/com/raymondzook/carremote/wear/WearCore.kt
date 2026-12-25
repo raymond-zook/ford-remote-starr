@@ -20,6 +20,7 @@ data class WearVehicle(
     val canStart: Boolean,
     val canLock: Boolean,
     val ignition: String?,
+    val remoteStart: Boolean?,
     val shutoffAt: Long?,
     val shutoffEstimated: Boolean,
     val lockState: String?,
@@ -29,9 +30,11 @@ data class WearVehicle(
     val lastResult: String?
 ) {
     val running: Boolean
-        get() = ignition == "ON" || ignition == "START" || remoteStartActive
+        get() = ignition == "ON" || ignition == "START" || remoteStartActive ||
+            remoteStart == true
     val remoteStartActive: Boolean
-        get() = shutoffAt != null && shutoffAt > System.currentTimeMillis()
+        get() = shutoffAt != null && shutoffAt > System.currentTimeMillis() &&
+            remoteStart != false
     fun shutoffRemainingMs(): Long =
         if (shutoffAt == null) 0 else maxOf(0, shutoffAt - System.currentTimeMillis())
 }
@@ -67,6 +70,8 @@ object WearStore {
                     canStart = o.optBoolean("canStart"),
                     canLock = o.optBoolean("canLock"),
                     ignition = st?.optString("ignition")?.ifBlank { null },
+                    remoteStart = if (st != null && st.has("remoteStart"))
+                        st.optBoolean("remoteStart") else null,
                     shutoffAt = if (st != null && st.has("shutoffAt"))
                         st.optLong("shutoffAt").takeIf { it > 0 } else null,
                     shutoffEstimated = st?.optBoolean("shutoffEstimated") ?: false,

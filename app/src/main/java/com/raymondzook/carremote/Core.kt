@@ -155,7 +155,10 @@ object Shortcuts {
         val sm = ctx.getSystemService(ShortcutManager::class.java) ?: return
         val vehicles = Store.vehicles(ctx)
         val shortcuts = mutableListOf<ShortcutInfo>()
-        fun add(id: String, label: String, vin: String, command: String, carLabel: String) {
+        fun add(
+            id: String, label: String, vin: String, command: String, carLabel: String,
+            mustang: Boolean = carLabel.contains("Mustang", true)
+        ) {
             val intent = Intent(ctx, ActionActivity::class.java).apply {
                 action = "com.raymondzook.carremote.ACTION_COMMAND"
                 putExtra("vin", vin)
@@ -166,7 +169,7 @@ object Shortcuts {
                 ShortcutInfo.Builder(ctx, id)
                     .setShortLabel(label)
                     .setLongLabel(label)
-                    .setIcon(shortcutIcon(ctx, carLabel.contains("Mustang", true)))
+                    .setIcon(shortcutIcon(ctx, mustang))
                     .setIntent(intent)
                     .setRank(shortcuts.size)
                     .build()
@@ -183,23 +186,31 @@ object Shortcuts {
             val lockable = vehicles.filter { it.canRemoteLock }
             when {
                 startable.size >= 2 -> for (v in startable.take(2)) {
-                    add("start_${v.vin.takeLast(6)}", "Start ${v.label}", v.vin, "remoteStart", v.label)
-                    add("stop_${v.vin.takeLast(6)}", "Stop ${v.label}", v.vin, "cancelRemoteStart", v.label)
+                    val m = v.detail.contains("Mustang", true) || v.label.contains("Mustang", true)
+                    add("start_${v.vin.takeLast(6)}", "Start ${v.label}", v.vin, "remoteStart", v.label, m)
+                    add("stop_${v.vin.takeLast(6)}", "Stop ${v.label}", v.vin, "cancelRemoteStart", v.label, m)
                 }
                 startable.size == 1 -> {
                     val v = startable[0]
-                    add("start_${v.vin.takeLast(6)}", "Start ${v.label}", v.vin, "remoteStart", v.label)
-                    add("extend_${v.vin.takeLast(6)}", "Extend ${v.label}", v.vin, "extendRemoteStart", v.label)
-                    add("stop_${v.vin.takeLast(6)}", "Stop ${v.label}", v.vin, "cancelRemoteStart", v.label)
+                    val m = v.detail.contains("Mustang", true) || v.label.contains("Mustang", true)
+                    add("start_${v.vin.takeLast(6)}", "Start ${v.label}", v.vin, "remoteStart", v.label, m)
+                    add("extend_${v.vin.takeLast(6)}", "Extend ${v.label}", v.vin, "extendRemoteStart", v.label, m)
+                    add("stop_${v.vin.takeLast(6)}", "Stop ${v.label}", v.vin, "cancelRemoteStart", v.label, m)
                     val other = lockable.firstOrNull { it.vin != v.vin }
                         ?: lockable.firstOrNull()
                     if (other != null) {
-                        add("lock_${other.vin.takeLast(6)}", "Lock ${other.label}", other.vin, "lock", other.label)
+                        add(
+                            "lock_${other.vin.takeLast(6)}", "Lock ${other.label}",
+                            other.vin, "lock", other.label,
+                            other.detail.contains("Mustang", true) ||
+                                other.label.contains("Mustang", true)
+                        )
                     }
                 }
                 lockable.isNotEmpty() -> for (v in lockable.take(2)) {
-                    add("lock_${v.vin.takeLast(6)}", "Lock ${v.label}", v.vin, "lock", v.label)
-                    add("unlock_${v.vin.takeLast(6)}", "Unlock ${v.label}", v.vin, "unlock", v.label)
+                    val m = v.detail.contains("Mustang", true) || v.label.contains("Mustang", true)
+                    add("lock_${v.vin.takeLast(6)}", "Lock ${v.label}", v.vin, "lock", v.label, m)
+                    add("unlock_${v.vin.takeLast(6)}", "Unlock ${v.label}", v.vin, "unlock", v.label, m)
                 }
                 else -> {
                     val intent = Intent(ctx, MainActivity::class.java).apply {
@@ -374,7 +385,10 @@ class CommandService : Service() {
                     "cancelRemoteStart" -> {
                         Store.clearShutoff(this, vehicle.vin)
                         Store.state(this, vehicle.vin)?.let {
-                            Store.saveState(this, it.copy(ignition = "OFF", shutoffAt = null))
+                            Store.saveState(
+                                this,
+                                it.copy(ignition = "OFF", shutoffAt = null, remoteStart = false)
+                            )
                         }
                         LiveNotify.turnedOff(this, vehicle)
                     }
@@ -492,8 +506,12 @@ abstract class CarTileService(private val labelHint: String) : TileService() {
         refreshTile()
     }
 
+    private fun tileVehicle(): Vehicle? = Store.vehicles(this).firstOrNull {
+        it.label.equals(labelHint, true) || it.detail.contains(labelHint, true)
+    }
+
     private fun refreshTile() {
-        val vehicle = Store.vehicles(this).firstOrNull { it.label.equals(labelHint, true) }
+        val vehicle = tileVehicle()
         val st = vehicle?.let { Store.state(this, it.vin) }
         qsTile?.apply {
             label = vehicle?.label ?: labelHint
@@ -547,7 +565,7 @@ abstract class CarTileService(private val labelHint: String) : TileService() {
 
     override fun onClick() {
         super.onClick()
-        val vehicle = Store.vehicles(this).firstOrNull { it.label.equals(labelHint, true) }
+        val vehicle = tileVehicle()
         if (vehicle == null || !Store.signedIn(this)) {
             Notify.show(this, "Car Remote", "Open Car Remote and sign in / refresh garage first.")
             return

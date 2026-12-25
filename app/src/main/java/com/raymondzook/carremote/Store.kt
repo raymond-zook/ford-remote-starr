@@ -89,7 +89,10 @@ object Store {
     fun signOut(ctx: Context) {
         val e = prefs(ctx).edit().remove("cat").remove("cat_refresh").remove("vehicles")
         for (k in prefs(ctx).all.keys) {
-            if (k.startsWith("state_") || k.startsWith("phase_") || k.startsWith("shutoff_")) e.remove(k)
+            if (k.startsWith("state_") || k.startsWith("phase_") ||
+                k.startsWith("shutoff_") || k.startsWith("last_") ||
+                k.startsWith("diag_") || k.startsWith("img_")
+            ) e.remove(k)
         }
         e.apply()
     }
@@ -250,19 +253,43 @@ object Store {
 
     // ---- v2: cached car state (JSON per VIN + fetchedAt inside) ----
     fun saveState(ctx: Context, state: CarState) {
-        // Preserve a locally-estimated shutoff if telemetry gave none but a
-        // remote start we confirmed is still counting down.
+        // Remaining-time source order (v3.2):
+        // 1) Ford's countdown (shutoffAt from parse) — always wins.
+        // 2) Existing future estimate, only while Ford still reports
+        //    the remote-start session active (or sends no signal) —
+        //    never when Ford says inactive (external stop: fob/Ford
+        //    app/timer expiry must clear Running + Now Bar), and
+        //    never for manual ignition-on driving.
+        // 3) First sight of an externally-started car with no Ford
+        //    countdown: estimate firstSeen + duration setting,
+        //    labeled estimated, so Extend/Stop + Now Bar work.
         var s = state
-        if (s.shutoffAt == null && s.ignition != "OFF") {
+        val now = System.currentTimeMillis()
+        val canStart = vehicles(ctx).firstOrNull { it.vin == s.vin }
+            ?.canRemoteStart == true
+        if (s.shutoffAt == null && canStart && s.remoteStart == true &&
+            s.ignition != "ON"
+        ) {
             val est = prefs(ctx).getLong("shutoff_${s.vin}", 0)
-            if (est > System.currentTimeMillis()) {
-                s = s.copy(shutoffAt = est, shutoffEstimated = true)
-            }
+            val at = if (est > now) est
+            else now + startDurationMin(ctx) * 60_000L
+            s = s.copy(shutoffAt = at, shutoffEstimated = true)
+            prefs(ctx).edit().putLong("shutoff_${s.vin}", at).apply()
+        } else if (s.shutoffAt == null && s.remoteStart == null &&
+            s.ignition != "ON" && s.ignition != "OFF"
+        ) {
+            // Partial snapshot (no ignition, no remote-start signal):
+            // keep a still-counting estimate rather than flicker Off.
+            val est = prefs(ctx).getLong("shutoff_${s.vin}", 0)
+            if (est > now) s = s.copy(shutoffAt = est, shutoffEstimated = true)
         }
         if (s.shutoffAt != null && !s.shutoffEstimated) {
             prefs(ctx).edit().putLong("shutoff_${s.vin}", s.shutoffAt).apply()
         }
-        if (s.ignition == "OFF" && s.shutoffAt == null) {
+        if (s.remoteStart == false || (s.ignition == "ON" && s.remoteStart != true)) {
+            // Session over (or driver took over): drop any estimate so
+            // a later partial snapshot can't resurrect it.
+            if (s.remoteStart == false) s = s.copy(shutoffAt = null, shutoffEstimated = false)
             prefs(ctx).edit().remove("shutoff_${s.vin}").apply()
         }
         prefs(ctx).edit().putString("state_${s.vin}", s.toJson().toString()).apply()
@@ -284,7 +311,7 @@ object Store {
         state(ctx, vin)?.let {
             prefs(ctx).edit().putString(
                 "state_$vin",
-                it.copy(shutoffAt = atMs, shutoffEstimated = true).toJson().toString()
+                it.copy(shutoffAt = atMs, shutoffEstimated = true, remoteStart = true).toJson().toString()
             ).apply()
         }
     }
@@ -293,7 +320,9 @@ object Store {
         prefs(ctx).edit().remove("shutoff_$vin").apply()
         state(ctx, vin)?.let {
             prefs(ctx).edit().putString(
-                "state_$vin", it.copy(shutoffAt = null, shutoffEstimated = false).toJson().toString()
+                "state_$vin",
+                it.copy(shutoffAt = null, shutoffEstimated = false, remoteStart = false)
+                    .toJson().toString()
             ).apply()
         }
     }

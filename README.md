@@ -7,7 +7,28 @@ Settings tiles, a Now Bar / Live Update shut-off countdown, and app
 shortcuts Samsung Modes and Routines can trigger (Then → Open an app or
 do an app action → Car Remote).
 
-Package `com.raymondzook.carremote`, v3.1 (versionCode 13), phone
+Package `com.raymondzook.carremote`, v3.2 (versionCode 14), phone
+
+v3.2: already-running detection however the car was started (this
+app, Ford app, key fob). During a remote start Ford's
+`ignitionStatus` normally stays OFF — remotely started is not
+ignition-started — so v3.1's ignition-gated countdown discarded the
+live timer and an already-running car opened as "Off". Now
+`remoteStartCountdownTimer` / `remoteStartStatus` are the primary
+signals (searched across metrics/customMetrics/states/commands/
+configurations and the legacy vehiclestatus shape), shutoff =
+metric updateTime + countdown (stale leftovers compute to the past
+and are discarded, never resurrected), external stop clears
+Running/Now Bar on next refresh, and a first-seen external start
+with no Ford countdown gets a labeled first-seen+setting estimate.
+Confirmation accepts countdown/status as proof and requires Ford's
+explicit inactive signal for Stop. Triple review fixes: parallel
+per-car refresh on open, Now Bar sync cancels stale countdowns
+after process restart, "turned off" notice no longer killed by
+sync, stale widget feedback phases expire, QS tile/shortcut car
+lookup survives renames, sign-out clears cached state/diag. In-app
+Start has no confirmation popup and command taps give a gentle
+haptic tick (Unlock confirm stays).
 
 v3.1: fix "Couldn't add widget" — v2.9's `<Space>` spacers are not
 RemoteViews-legal and the launcher host rejected those layouts;
