@@ -63,7 +63,12 @@ object LiveNotify {
         val app = ctx.applicationContext
         for (v in Store.vehicles(app)) {
             val st = Store.state(app, v.vin)
-            if (st != null && st.remoteStartActive && v.canRemoteStart) {
+            // Manually started + hide setting: no Now Bar Extend/Stop
+            // actions (Ford can't stop/extend a manual ignition) —
+            // cancel any lingering countdown notification.
+            if (st != null && st.remoteStartActive && v.canRemoteStart &&
+                !Store.hideStopExtend(app, st)
+            ) {
                 activeVins.add(v.vin)
                 post(app, v, st)
             } else {
@@ -170,6 +175,10 @@ object LiveNotify {
     }
 
     private fun post(ctx: Context, vehicle: Vehicle, st: CarState) {
+        // Belt-and-suspenders for the ticker/start paths: never post
+        // Extend/Stop actions for a manually started car when the
+        // hide setting is on.
+        if (Store.hideStopExtend(ctx, st)) { cancel(ctx, vehicle.vin); return }
         val shutoff = st.shutoffAt ?: return
         val remainingMs = shutoff - System.currentTimeMillis()
         if (remainingMs <= 0) return

@@ -35,6 +35,10 @@ data class WearVehicle(
     val remoteStartActive: Boolean
         get() = shutoffAt != null && shutoffAt > System.currentTimeMillis() &&
             remoteStart != false
+    /** Ignition on with no remote-start session (v3.7, mirrors phone). */
+    val manuallyStarted: Boolean
+        get() = (ignition == "ON" || ignition == "START") &&
+            remoteStart != true && !remoteStartActive
     fun shutoffRemainingMs(): Long =
         if (shutoffAt == null) 0 else maxOf(0, shutoffAt - System.currentTimeMillis())
 }
@@ -53,6 +57,14 @@ object WearStore {
     fun signedIn(ctx: Context): Boolean = try {
         raw(ctx)?.let { JSONObject(it).optBoolean("signedIn") } ?: false
     } catch (e: Exception) { false }
+
+    /** v3.7 setting synced from phone; default ON like the phone. */
+    fun hideManualStopExtend(ctx: Context): Boolean = try {
+        raw(ctx)?.let { JSONObject(it).optBoolean("hideManualStopExtend", true) } ?: true
+    } catch (e: Exception) { true }
+
+    fun hideStopExtend(ctx: Context, v: WearVehicle?): Boolean =
+        hideManualStopExtend(ctx) && v?.manuallyStarted == true
 
     fun vehicles(ctx: Context): List<WearVehicle> {
         val raw = raw(ctx) ?: return emptyList()

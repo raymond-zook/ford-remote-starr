@@ -342,7 +342,9 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
             contentDescription = v.label
         })
 
+        val hideStopExtend = WearStore.hideStopExtend(this, v)
         val stateText = when {
+            hideStopExtend -> "● Manually started"
             v.running && v.remoteStartActive -> "● Running · remote start"
             v.running -> "● Running"
             v.lockState == "LOCKED" -> "● Off · Locked"
@@ -383,7 +385,12 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
 
         // Capability gating: unsupported controls are not shown.
         if (v.canStart) {
-            if (v.running) {
+            if (v.running && hideStopExtend) {
+                root.addView(text(
+                    "Manually started — Ford can't stop/extend it remotely.",
+                    13f, 0xFF81D4FA.toInt()
+                ))
+            } else if (v.running) {
                 root.addView(bigButton("+ Extend", 0xFF1565C0.toInt()) {
                     send(v, "extendRemoteStart")
                 })

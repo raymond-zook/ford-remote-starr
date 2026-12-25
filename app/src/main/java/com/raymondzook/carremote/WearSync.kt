@@ -36,6 +36,9 @@ object WearSync {
         }
         return JSONObject().apply {
             put("signedIn", Store.signedIn(ctx))
+            // v3.7 manual-start Stop/Extend hide setting, so the
+            // watch hides them too.
+            put("hideManualStopExtend", Store.hideManualStopExtend(ctx))
             put("ts", System.currentTimeMillis())
             put("vehicles", arr)
         }.toString()

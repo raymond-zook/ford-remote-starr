@@ -333,6 +333,21 @@ object Store {
         prefs(ctx).edit().putInt("start_duration_min", min).apply()
     }
 
+    /**
+     * v3.7: hide Stop/Extend when a car was manually started (ignition
+     * on, no remote-start session) — Ford's cancelRemoteStart can't
+     * stop a manual ignition, so those buttons can't work. Default ON.
+     */
+    fun hideManualStopExtend(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("hide_manual_stop_extend", true)
+    fun setHideManualStopExtend(ctx: Context, hide: Boolean) {
+        prefs(ctx).edit().putBoolean("hide_manual_stop_extend", hide).apply()
+    }
+
+    /** True when Stop/Extend should be hidden for this state right now. */
+    fun hideStopExtend(ctx: Context, st: CarState?): Boolean =
+        hideManualStopExtend(ctx) && st?.manuallyStarted == true
+
     // ---- v2: widget command feedback phase per VIN ----
     // phase: sending | waiting | success | failure ; msg short; ts epoch ms
     fun setWidgetPhase(ctx: Context, vin: String, phase: String, msg: String) {

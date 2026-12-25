@@ -12,6 +12,7 @@
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
         <activity android:name=".LoginActivity" android:exported="false" />
+        <activity android:name=".SettingsActivity" android:exported="false" android:label="Settings" />
         <activity android:name=".WidgetConfigActivity" android:exported="true" android:label="Choose car">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
         </activity>

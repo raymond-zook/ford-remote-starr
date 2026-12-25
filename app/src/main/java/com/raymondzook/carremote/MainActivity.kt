@@ -197,7 +197,25 @@ class MainActivity : Activity() {
         rings.clear(); phaseTexts.clear(); countdownTexts.clear(); countdownRings.clear()
         cardIndex = 0
         container.removeAllViews()
-        container.addView(text("Car Remote", 30f, bold = true))
+        // Title + ⚙ gear into the settings page (v3.7).
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        }
+        titleRow.addView(text("Car Remote", 30f, bold = true).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        titleRow.addView(Button(this).apply {
+            text = "⚙"; textSize = 22f
+            setTextColor(Palette.TEXT); background = getDrawable(R.drawable.bg_btn_plain)
+            stateListAnimator = null
+            layoutParams = LinearLayout.LayoutParams(dp(56), dp(52))
+            contentDescription = "Settings"
+            Anim.pressable(this)
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, SettingsActivity::class.java))
+            }
+        })
+        container.addView(titleRow)
         container.addView(
             text(
                 "Start, extend, stop, lock and unlock via Ford's cloud — with live state, " +
@@ -259,7 +277,8 @@ class MainActivity : Activity() {
             container.addView(text("No vehicles loaded yet — tap Refresh garage.", 16f, 0xFF81D4FA.toInt()))
         }
         for (v in vehicles) container.addView(vehicleCard(v))
-        container.addView(settingsCard())
+        // Settings (timer duration, manual-start switch, Now Bar
+        // guidance) live on the ⚙ settings page since v3.7.
         container.addView(infoCard())
     }
 
@@ -315,8 +334,10 @@ class MainActivity : Activity() {
             pulsing = running
         }
         pillRow.addView(dot)
+        val hideStopExtend = Store.hideStopExtend(this, st)
         val pillText = when {
             st == null -> "State unknown yet"
+            hideStopExtend -> "Manually started"
             running && st.remoteStartActive -> "Running · remote start"
             running -> "Running"
             st.lockState == "LOCKED" -> "Off · Locked"
@@ -450,7 +471,16 @@ class MainActivity : Activity() {
         }
 
         if (v.canRemoteStart) {
-            if (running) {
+            if (running && hideStopExtend) {
+                // Manually started: Ford can't stop/extend a manual
+                // ignition, so no dead buttons (v3.7, switchable in
+                // Settings). Lock/Unlock below still work.
+                c.addView(text(
+                    "Manually started — Ford can't stop or extend a manual start " +
+                        "remotely. (Change in ⚙ Settings.)",
+                    14f, 0xFF81D4FA.toInt()
+                ))
+            } else if (running) {
                 val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 row.addView(halfButton("+ Extend", R.drawable.bg_btn_extend, true) {
                     send(v, "extendRemoteStart")

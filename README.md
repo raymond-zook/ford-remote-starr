@@ -7,7 +7,24 @@ Settings tiles, a Now Bar / Live Update shut-off countdown, and app
 shortcuts Samsung Modes and Routines can trigger (Then → Open an app or
 do an app action → Car Remote).
 
-Package `com.raymondzook.carremote`, v3.6 (versionCode 18), phone
+Package `com.raymondzook.carremote`, v3.7 (versionCode 19), phone
+
+v3.7: settings page (⚙ gear on the main screen, liquid-glass
+charcoal) with a switch "Hide Stop/Extend when manually started"
+(default ON). Ford's cancelRemoteStart only cancels a remote-start
+session — it cannot shut off a car started manually with the
+key/push-button, and Extend does nothing then either. Manual start
+= ignition ON/START with no remote-start session
+(`CarState.manuallyStarted`; remote-started detection unchanged).
+With the switch on, a manually started car shows "Manually
+started" and Stop/Extend are hidden in the app, all widgets
+(small/garage/quick fall back to Lock/Unlock or Open), QS tiles
+(tap becomes lock toggle), the Now Bar notification (cancelled,
+no Extend/Stop actions), and Wear app + tile (setting synced from
+phone on /carremote/state). Switch off = previous behavior,
+buttons remain. The remote-start timer duration (5/10/15) and
+Now Bar guidance moved from the main screen onto the settings
+page. Toggling refreshes every surface immediately.
 
 v3.6: notification small icon is now the exact round power button
 as a white monochrome silhouette (`ic_stat_power`, same 108-unit

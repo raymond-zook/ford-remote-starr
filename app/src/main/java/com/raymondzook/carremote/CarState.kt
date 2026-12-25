@@ -51,6 +51,15 @@ data class CarState(
     val remoteStartActive: Boolean
         get() = shutoffAt != null && shutoffAt > System.currentTimeMillis() &&
             remoteStart != false
+    /**
+     * Manually started (key / push-button in the car): ignition on
+     * with no remote-start session. Ford's cancelRemoteStart cannot
+     * kill a manual ignition, so Stop/Extend are meaningless here
+     * (v3.7 settings switch can hide them).
+     */
+    val manuallyStarted: Boolean
+        get() = (ignition == "ON" || ignition == "START") &&
+            remoteStart != true && !remoteStartActive
     fun shutoffRemainingMs(now: Long = System.currentTimeMillis()): Long =
         if (shutoffAt == null) 0 else maxOf(0, shutoffAt - now)
 

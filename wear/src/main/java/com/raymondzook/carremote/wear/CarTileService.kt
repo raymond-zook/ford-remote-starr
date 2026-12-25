@@ -106,10 +106,14 @@ class CarTileService : TileService() {
             column.addContent(button("Open app", 0xFF37474F.toInt(), null, null))
         } else {
             val running = vehicle.running
+            // Manually started + hide setting (synced from phone):
+            // no Extend button — Ford can't extend a manual ignition.
+            val hideStopExtend = WearStore.hideStopExtend(this, vehicle)
             column.addContent(text(vehicle.label, 20f, 0xFFECEFF1.toInt(), bold = true))
             column.addContent(
                 text(
                     when {
+                        hideStopExtend -> "Manually started"
                         vehicle.remoteStartActive ->
                             "Running · off in ${WFmt.countdown(vehicle.shutoffRemainingMs())}"
                         running -> "Running"
@@ -122,7 +126,8 @@ class CarTileService : TileService() {
                 )
             )
             column.addContent(
-                button(
+                if (hideStopExtend) button("Open app", 0xFF37474F.toInt(), null, null)
+                else button(
                     if (running) "+ Extend" else "▶ Start ${vehicle.label}",
                     if (running) 0xFF1565C0.toInt() else 0xFF2E7D32.toInt(),
                     vehicle.vin,

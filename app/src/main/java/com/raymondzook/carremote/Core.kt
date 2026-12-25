@@ -536,6 +536,12 @@ abstract class CarTileService(private val labelHint: String) : TileService() {
                     state = if (st?.running == true) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
                     if (Build.VERSION.SDK_INT >= 29) subtitle = when {
                         sending -> "Sending…"
+                        // Manually started + hide setting: no Extend
+                        // on tap (see onClick) — say so plainly.
+                        Store.hideStopExtend(this@CarTileService, st) ->
+                            if (vehicle.canRemoteLock)
+                                "Manually started · tap to ${if (st?.lockState == "LOCKED") "unlock" else "lock"}"
+                            else "Manually started"
                         st?.remoteStartActive == true ->
                             "Running · off in ${Fmt.countdown(st.shutoffRemainingMs())} · tap to extend"
                         st?.running == true -> "Running · tap to extend"
@@ -572,6 +578,19 @@ abstract class CarTileService(private val labelHint: String) : TileService() {
         }
         val st = Store.state(this, vehicle.vin)
         when {
+            // Manually started + hide setting: tap must not Extend
+            // (Ford can't extend a manual ignition) — lock toggle
+            // if supported, else explain.
+            vehicle.canRemoteStart && Store.hideStopExtend(this, st) -> {
+                if (vehicle.canRemoteLock) {
+                    val cmd = if (st?.lockState == "LOCKED") "unlock" else "lock"
+                    CommandService.start(this, vehicle.vin, cmd, labelHint, source = "tile")
+                } else Notify.show(
+                    this, "Car Remote",
+                    "${vehicle.label} was manually started — Ford can't stop or extend " +
+                        "a manual start remotely."
+                )
+            }
             vehicle.canRemoteStart -> {
                 val cmd = if (st?.running == true) "extendRemoteStart" else "remoteStart"
                 CommandService.start(this, vehicle.vin, cmd, labelHint, source = "tile")

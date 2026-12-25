@@ -222,6 +222,8 @@ object Widgets {
                 "◌ Sending…" to R.drawable.bg_pill_sending
             phase?.first == "success" -> "✓ Done" to R.drawable.bg_pill_running
             phase?.first == "failure" -> "✗ Failed" to R.drawable.bg_pill_fail
+            Store.hideStopExtend(rvContext, st) ->
+                "● Manually started" to R.drawable.bg_pill_running
             st?.running == true -> "● Running" to R.drawable.bg_pill_running
             st?.lockState == "LOCKED" -> "● Off · Locked" to R.drawable.bg_pill_off
             st?.lockState == "UNLOCKED" -> "● Off · Unlocked" to R.drawable.bg_pill_warn
@@ -387,7 +389,10 @@ object Widgets {
                     rv.setInt(R.id.w_start, "setBackgroundResource", R.drawable.bg_btn_plain)
                     rv.setOnClickPendingIntent(R.id.w_start, configIntent(ctx, widgetId))
                 }
-                vehicle.canRemoteStart -> {
+                // Manually started + hide setting: no Extend (Ford
+                // can't extend a manual ignition) — fall through to
+                // Lock/Unlock or Open below.
+                vehicle.canRemoteStart && !Store.hideStopExtend(ctx, st) -> {
                     rv.setTextViewText(R.id.w_start, if (running) "+ Extend" else "▶ Start")
                     rv.setInt(
                         R.id.w_start, "setBackgroundResource",
@@ -451,10 +456,16 @@ object Widgets {
         val canStart = vehicle?.canRemoteStart == true
         val canLock = vehicle?.canRemoteLock == true
         val running = st?.running == true
-        rv.setViewVisibility(R.id.w_row_start, if (canStart) View.VISIBLE else View.GONE)
+        // Manually started + hide setting: Extend/Stop row gone
+        // entirely (Lock/Unlock row remains).
+        val hideStopExtend = Store.hideStopExtend(ctx, st)
+        rv.setViewVisibility(
+            R.id.w_row_start,
+            if (canStart && !(running && hideStopExtend)) View.VISIBLE else View.GONE
+        )
         rv.setViewVisibility(R.id.w_start, if (canStart && !running) View.VISIBLE else View.GONE)
-        rv.setViewVisibility(R.id.w_extend, if (canStart && running) View.VISIBLE else View.GONE)
-        rv.setViewVisibility(R.id.w_stop, if (canStart && running) View.VISIBLE else View.GONE)
+        rv.setViewVisibility(R.id.w_extend, if (canStart && running && !hideStopExtend) View.VISIBLE else View.GONE)
+        rv.setViewVisibility(R.id.w_stop, if (canStart && running && !hideStopExtend) View.VISIBLE else View.GONE)
         rv.setViewVisibility(R.id.w_row_lock, if (canLock) View.VISIBLE else View.GONE)
         if (canStart) {
             rv.setOnClickPendingIntent(R.id.w_start, action(ctx, vin, "remoteStart", base + 2))
@@ -467,6 +478,7 @@ object Widgets {
         }
         val note = when {
             vehicle == null -> null
+            hideStopExtend -> "Manually started — Ford can't stop/extend it remotely."
             !canStart && !canLock -> "No remote features reported by Ford for this car."
             !canStart -> "Remote start not available for this car."
             !canLock -> "Remote lock not available for this car."
@@ -520,7 +532,9 @@ object Widgets {
             val canStart = vehicle?.canRemoteStart == true
             val canLock = vehicle?.canRemoteLock == true
             when {
-                canStart -> {
+                // Manually started + hide setting: no Stop — fall
+                // through to Lock/Unlock (or no button).
+                canStart && !Store.hideStopExtend(ctx, st) -> {
                     rv.setViewVisibility(act, View.VISIBLE)
                     val running = st?.running == true
                     rv.setTextViewText(act, if (running) "■ Stop" else "▶ Start")
@@ -606,6 +620,29 @@ object Widgets {
                 else configIntent(ctx, widgetId)
             )
             rv.setTextViewText(R.id.q_state, "Remote start not available for this car.")
+            if (bucket != Bucket.SMALL) rv.setOnClickPendingIntent(
+                R.id.q_refresh, action(ctx, vehicle.vin, "refresh", 4100 + widgetId)
+            )
+        } else if (Store.hideStopExtend(ctx, st)) {
+            // Manually started: no Extend big-button (Ford can't
+            // extend a manual ignition) — Lock/Unlock or Open instead.
+            val locked = st?.lockState == "LOCKED"
+            rv.setTextViewText(
+                R.id.q_big,
+                if (vehicle.canRemoteLock) (if (locked) "Unlock" else "Lock")
+                else "Manually started"
+            )
+            rv.setInt(R.id.q_big, "setBackgroundResource", R.drawable.bg_btn_lock)
+            rv.setOnClickPendingIntent(
+                R.id.q_big,
+                if (vehicle.canRemoteLock)
+                    action(ctx, vehicle.vin, if (locked) "unlock" else "lock", 4000 + widgetId)
+                else openApp(ctx, 4000 + widgetId)
+            )
+            rv.setTextViewText(
+                R.id.q_state,
+                "Manually started — Ford can't stop/extend it remotely."
+            )
             if (bucket != Bucket.SMALL) rv.setOnClickPendingIntent(
                 R.id.q_refresh, action(ctx, vehicle.vin, "refresh", 4100 + widgetId)
             )
