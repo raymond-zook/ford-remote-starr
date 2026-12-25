@@ -60,8 +60,16 @@ class CarTileService : TileService() {
     override fun onTileResourcesRequest(
         requestParams: RequestBuilders.ResourcesRequest
     ): ListenableFuture<ResourceBuilders.Resources> {
+        // v3.9: Raymond's silhouette art, same as the phone shortcuts.
+        fun image(resId: Int) = ResourceBuilders.ImageResource.Builder()
+            .setAndroidResourceByResId(
+                ResourceBuilders.AndroidImageResourceByResId.Builder()
+                    .setResourceId(resId).build()
+            ).build()
         val resources = ResourceBuilders.Resources.Builder()
             .setVersion(RESOURCES_VERSION)
+            .addIdToImageMapping("escape", image(R.drawable.shortcut_escape))
+            .addIdToImageMapping("mustang", image(R.drawable.shortcut_mustang))
             .build()
         return CallbackToFutureAdapter.getFuture { completer ->
             completer.set(resources)
@@ -109,6 +117,20 @@ class CarTileService : TileService() {
             // Manually started + hide setting (synced from phone):
             // no Extend button — Ford can't extend a manual ignition.
             val hideStopExtend = WearStore.hideStopExtend(this, vehicle)
+            column.addContent(
+                LayoutElementBuilders.Image.Builder()
+                    .setResourceId(
+                        if (vehicle.label.contains("Mustang", true) ||
+                            vehicle.detail.contains("Mustang", true)
+                        ) "mustang" else "escape"
+                    )
+                    .setWidth(dp(118f))
+                    .setHeight(dp(50f))
+                    .setContentScaleMode(
+                        LayoutElementBuilders.CONTENT_SCALE_MODE_FIT
+                    )
+                    .build()
+            )
             column.addContent(text(vehicle.label, 20f, 0xFFECEFF1.toInt(), bold = true))
             column.addContent(
                 text(
@@ -202,7 +224,7 @@ class CarTileService : TileService() {
     }
 
     companion object {
-        private const val RESOURCES_VERSION = "1"
+        private const val RESOURCES_VERSION = "2"
     }
 }
 

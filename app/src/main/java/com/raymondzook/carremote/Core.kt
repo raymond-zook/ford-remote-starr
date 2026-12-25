@@ -280,6 +280,7 @@ class App : Application() {
         LiveNotify.ensureChannel(this)
         Shortcuts.publish(this)
         Surfaces.refresh(this)
+        HourlyRefresh.schedule(this)
     }
 }
 

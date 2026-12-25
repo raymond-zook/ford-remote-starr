@@ -348,6 +348,16 @@ object Store {
     fun hideStopExtend(ctx: Context, st: CarState?): Boolean =
         hideManualStopExtend(ctx) && st?.manuallyStarted == true
 
+    /**
+     * v3.9: hourly background refresh (both cars + widgets/QS/Wear/
+     * Now Bar). Default ON. No more frequent background polling.
+     */
+    fun hourlyRefresh(ctx: Context): Boolean =
+        prefs(ctx).getBoolean("hourly_refresh", true)
+    fun setHourlyRefresh(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean("hourly_refresh", on).apply()
+    }
+
     // ---- v2: widget command feedback phase per VIN ----
     // phase: sending | waiting | success | failure ; msg short; ts epoch ms
     fun setWidgetPhase(ctx: Context, vin: String, phase: String, msg: String) {

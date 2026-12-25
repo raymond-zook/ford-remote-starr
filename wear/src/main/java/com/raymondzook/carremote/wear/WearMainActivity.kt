@@ -320,17 +320,24 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
             root.addView(text(v.label, 20f, bold = true))
         }
 
-        // Ford server image (synced from phone) > generated sketch art
+        // Ford server image (synced from phone) > Raymond's silhouette
+        // art (same as phone shortcuts, v3.9) > generated sketch art
         // (blue Escape / red Mustang) > traced vector fallback.
         root.addView(android.widget.ImageView(this).apply {
-            val mustang = v.label.contains("Mustang", true)
+            val mustang = v.label.contains("Mustang", true) ||
+                v.detail.contains("Mustang", true)
             val fordBmp = WearStore.vehicleBitmap(this@WearMainActivity, v.vin)
+            val silhouetteId = resources.getIdentifier(
+                if (mustang) "shortcut_mustang" else "shortcut_escape",
+                "drawable", packageName
+            )
             val artId = resources.getIdentifier(
                 if (mustang) "car_mustang_art" else "car_escape_art",
                 "drawable", packageName
             )
             when {
                 fordBmp != null -> setImageBitmap(fordBmp)
+                silhouetteId != 0 -> setImageResource(silhouetteId)
                 artId != 0 -> setImageResource(artId)
                 else -> setImageResource(
                     if (mustang) R.drawable.ic_car_mustang else R.drawable.ic_car_escape

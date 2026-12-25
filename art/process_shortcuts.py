@@ -127,16 +127,20 @@ def to_tile_icon(icon):
     return out
 
 
-def save(name, icon):
-    rel = f"app/src/main/res/drawable-nodpi/{name}.png"
-    dest = os.path.join(ROOT, rel)
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
-    icon.save(dest, optimize=True)
-    b64 = os.path.join(ROOT, "art", "base64", rel.replace("/", "__") + ".b64")
-    os.makedirs(os.path.dirname(b64), exist_ok=True)
-    with open(dest, "rb") as f, open(b64, "wb") as o:
-        o.write(base64.encodebytes(f.read()))
-    print(f"{rel} {icon.size[0]}x{icon.size[1]}")
+def save(name, icon, wear=False):
+    rels = [f"app/src/main/res/drawable-nodpi/{name}.png"]
+    if wear:
+        # v3.9: Wear uses the same silhouette art as the phone.
+        rels.append(f"wear/src/main/res/drawable-nodpi/{name}.png")
+    for rel in rels:
+        dest = os.path.join(ROOT, rel)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        icon.save(dest, optimize=True)
+        b64 = os.path.join(ROOT, "art", "base64", rel.replace("/", "__") + ".b64")
+        os.makedirs(os.path.dirname(b64), exist_ok=True)
+        with open(dest, "rb") as f, open(b64, "wb") as o:
+            o.write(base64.encodebytes(f.read()))
+        print(f"{rel} {icon.size[0]}x{icon.size[1]}")
 
 
 def main():
@@ -149,8 +153,8 @@ def main():
         top, bottom = split_halves(Image.open(SRC))
         m_icon, e_icon = to_icon(top, blank_corner=True), to_icon(bottom)
         print("shortcut icons: from JPG crop")
-    save("shortcut_mustang", m_icon)
-    save("shortcut_escape", e_icon)
+    save("shortcut_mustang", m_icon, wear=True)
+    save("shortcut_escape", e_icon, wear=True)
     save("tile_mustang_v31", to_tile_icon(m_icon))
     save("tile_escape_v31", to_tile_icon(e_icon))
 

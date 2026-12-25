@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-feature android:name="android.hardware.type.watch" android:required="true" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <application android:allowBackup="false" android:icon="@drawable/ic_power" android:label="Car Remote" android:theme="@style/Theme.CarRemoteWear" android:usesCleartextTraffic="false">
+    <application android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:label="Car Remote" android:theme="@style/Theme.CarRemoteWear" android:usesCleartextTraffic="false">
         <!-- Companion app: needs the phone app (same package/signing); not standalone. -->
         <meta-data android:name="com.google.android.wearable.standalone" android:value="false" />
         <meta-data android:name="com.google.android.gms.version" android:value="@integer/google_play_services_version" />
@@ -14,7 +14,7 @@
         </activity>
         <activity android:name=".TileActionActivity" android:exported="true" android:label="Car Remote" />
         <service android:name=".CarTileService" android:exported="true" android:label="Car Remote"
-            android:icon="@drawable/ic_power"
+            android:icon="@drawable/ic_stat_power"
             android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
                 <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER"/>

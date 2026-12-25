@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same notification/status icon as the phone app (v3.6/v3.9):
+     exact round power button, white monochrome silhouette. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,22 a32,32 0 1,0 0.01,0 M54,30 a24,24 0 1,1 -0.01,0 M50,16 h8 v30 h-8 z" />
+</vector>

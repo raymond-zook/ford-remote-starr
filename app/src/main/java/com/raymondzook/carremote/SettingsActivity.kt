@@ -121,6 +121,35 @@ class SettingsActivity : Activity() {
         ))
         container.addView(manualCard)
 
+        // --- Hourly background refresh switch (v3.9) ---
+        val hourlyCard = card()
+        val hourlyRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        }
+        hourlyRow.addView(text("Hourly background refresh", 18f, bold = true).apply {
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            setPadding(0, 0, dp(12), 0)
+        })
+        hourlyRow.addView(Switch(this).apply {
+            isChecked = Store.hourlyRefresh(this@SettingsActivity)
+            contentDescription = "Hourly background refresh"
+            setOnCheckedChangeListener { _, checked ->
+                Store.setHourlyRefresh(this@SettingsActivity, checked)
+                HourlyRefresh.schedule(this@SettingsActivity)
+            }
+        })
+        hourlyCard.addView(hourlyRow)
+        hourlyCard.addView(text(
+            "Once an hour the app quietly refreshes both cars in the background, so the " +
+                "widgets, Quick Settings tiles, Now Bar and watch stay current — for example " +
+                "if a car was started with the key fob or the Ford app. That's the only " +
+                "background polling; opening the app, tapping refresh and command " +
+                "confirmation still update immediately. Turn it off to only refresh when " +
+                "you open the app or tap something.",
+            14f, Palette.MUTED
+        ))
+        container.addView(hourlyCard)
+
         // --- Remote-start timer (moved from the main screen) ---
         val timerCard = card()
         timerCard.addView(text("Remote-start timer", 18f, bold = true))

@@ -7,7 +7,27 @@ Settings tiles, a Now Bar / Live Update shut-off countdown, and app
 shortcuts Samsung Modes and Routines can trigger (Then → Open an app or
 do an app action → Car Remote).
 
-Package `com.raymondzook.carremote`, v3.8 (versionCode 20), phone
+Package `com.raymondzook.carremote`, v3.9 (versionCode 21), phone
+
+v3.9: (1) Wear APK uses the same icons as the phone APK — launcher
+is the exact blue power symbol (`#4FC3F7` on `#10222E`, same path,
+adaptive icon + round icon; was a generic white glyph), the Wear
+tile shows Raymond's Escape/Mustang silhouette art (same processed
+PNGs as the phone shortcuts, base64-committed for wear too) and
+the watch app's car-art fallback is Ford image > silhouette >
+sketch > traced vector, and the tile-picker/status icon is the
+exact power silhouette (`ic_stat_power`, same as phone
+notifications). (2) Hourly background refresh only: a persisted
+periodic JobScheduler job (1 h period, network constraint,
+exponential backoff, unique — platform equivalent of the
+WorkManager brief with no new dependency, keeping the offline
+vendored build offline) fetches both cars once an hour and
+redraws widgets/QS tiles/Now Bar + publishes to Wear, coalescing
+single-flight with any refresh already in flight and skipping
+quietly when signed out. No more frequent background polling.
+Refresh-on-open, manual refresh and command confirmation are
+unchanged. Settings page switch "Hourly background refresh"
+(default ON) turns it off.
 
 v3.8: assistant-agnostic command surface — not just Gemini, any
 digital assistant / automation on the phone. Three routes, all
@@ -304,8 +324,8 @@ aggregate → locked/partly/unlocked), `doorStatus[]`, `hoodStatus`,
 present (not in ha-fordpass's current handler; omitted when absent).
 Everything parses defensively: missing = "—", never fabricated.
 
-Refresh (minimal Ford traffic — **no continuous background polling**,
-account-lock risk): cache-first rendering with age label (stale styling
+Refresh (minimal Ford traffic — **hourly background refresh only**
+since v3.9, account-lock risk): cache-first rendering with age label (stale styling
 after 30 min); **every time the phone app opens/foregrounds** (all cars,
 3 s debounce + in-flight guard only); manual ⟳ forces;
 after every command (the confirmation polling snapshots already update
