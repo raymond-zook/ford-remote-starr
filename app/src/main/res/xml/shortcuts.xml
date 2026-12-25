@@ -1,0 +1,243 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Assistant-agnostic command surface (v3.8):
+
+  1. App Actions custom intents (Gemini / Google Assistant) with
+     query patterns + inline inventory for the car parameter
+     (Escape / Mustang). Fulfillment is a deep link into
+     ActionActivity, which routes into CommandService (capability
+     gating, confirmation notifications, manually-started logic).
+     NOTE: Google registers App Actions capabilities when a release
+     is uploaded to Play Console; a sideloaded build may not be
+     picked up by Gemini/Assistant until the app is Play-listed.
+
+  2. Static app shortcuts with clear labels (launchers, Samsung
+     Modes and Routines, Bixby routines and other automation can
+     invoke these by name).
+
+  3. The same deep links work standalone for any assistant /
+     automation app: carremote://command/start?car=escape etc.
+     (start|stop|extend|lock|unlock|status, car=escape|mustang,
+     car optional = default car).
+-->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <!-- ===== App Actions custom intents ===== -->
+
+    <capability
+        android:name="custom.actions.intent.START_CAR"
+        app:queryPatterns="@array/startCarQueries">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.raymondzook.carremote"
+            android:targetClass="com.raymondzook.carremote.ActionActivity">
+            <url-template android:value="carremote://command/start{?car}" />
+            <parameter
+                android:name="car"
+                android:key="car"
+                android:required="false"
+                android:mimeType="https://schema.org/Text" />
+        </intent>
+    </capability>
+
+    <capability
+        android:name="custom.actions.intent.STOP_CAR"
+        app:queryPatterns="@array/stopCarQueries">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.raymondzook.carremote"
+            android:targetClass="com.raymondzook.carremote.ActionActivity">
+            <url-template android:value="carremote://command/stop{?car}" />
+            <parameter
+                android:name="car"
+                android:key="car"
+                android:required="false"
+                android:mimeType="https://schema.org/Text" />
+        </intent>
+    </capability>
+
+    <capability
+        android:name="custom.actions.intent.EXTEND_CAR"
+        app:queryPatterns="@array/extendCarQueries">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.raymondzook.carremote"
+            android:targetClass="com.raymondzook.carremote.ActionActivity">
+            <url-template android:value="carremote://command/extend{?car}" />
+            <parameter
+                android:name="car"
+                android:key="car"
+                android:required="false"
+                android:mimeType="https://schema.org/Text" />
+        </intent>
+    </capability>
+
+    <capability
+        android:name="custom.actions.intent.LOCK_CAR"
+        app:queryPatterns="@array/lockCarQueries">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.raymondzook.carremote"
+            android:targetClass="com.raymondzook.carremote.ActionActivity">
+            <url-template android:value="carremote://command/lock{?car}" />
+            <parameter
+                android:name="car"
+                android:key="car"
+                android:required="false"
+                android:mimeType="https://schema.org/Text" />
+        </intent>
+    </capability>
+
+    <capability
+        android:name="custom.actions.intent.UNLOCK_CAR"
+        app:queryPatterns="@array/unlockCarQueries">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.raymondzook.carremote"
+            android:targetClass="com.raymondzook.carremote.ActionActivity">
+            <url-template android:value="carremote://command/unlock{?car}" />
+            <parameter
+                android:name="car"
+                android:key="car"
+                android:required="false"
+                android:mimeType="https://schema.org/Text" />
+        </intent>
+    </capability>
+
+    <capability
+        android:name="custom.actions.intent.CAR_STATUS"
+        app:queryPatterns="@array/carStatusQueries">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.raymondzook.carremote"
+            android:targetClass="com.raymondzook.carremote.ActionActivity">
+            <url-template android:value="carremote://command/status{?car}" />
+            <parameter
+                android:name="car"
+                android:key="car"
+                android:required="false"
+                android:mimeType="https://schema.org/Text" />
+        </intent>
+    </capability>
+
+    <!-- ===== Inline inventory: car parameter entities =====
+         Entity shortcuts (no label/intent): guide Assistant's
+         extraction of $car to Escape / Mustang and their synonyms.
+         The shortcutId (escape/mustang) is passed as the value. -->
+
+    <shortcut android:shortcutId="escape">
+        <capability-binding android:key="custom.actions.intent.START_CAR">
+            <parameter-binding android:key="car" android:value="@array/carEscapeSynonyms" />
+        </capability-binding>
+        <capability-binding android:key="custom.actions.intent.STOP_CAR">
+            <parameter-binding android:key="car" android:value="@array/carEscapeSynonyms" />
+        </capability-binding>
+        <capability-binding android:key="custom.actions.intent.EXTEND_CAR">
+            <parameter-binding android:key="car" android:value="@array/carEscapeSynonyms" />
+        </capability-binding>
+        <capability-binding android:key="custom.actions.intent.LOCK_CAR">
+            <parameter-binding android:key="car" android:value="@array/carEscapeSynonyms" />
+        </capability-binding>
+        <capability-binding android:key="custom.actions.intent.UNLOCK_CAR">
+            <parameter-binding android:key="car" android:value="@array/carEscapeSynonyms" />
+        </capability-binding>
+        <capability-binding android:key="custom.actions.intent.CAR_STATUS">
+            <parameter-binding android:key="car" android:value="@array/carEscapeSynonyms" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut android:shortcutId="mustang">
+        <capability-binding android:key="custom.actions.intent.START_CAR">
+            <parameter-binding android:key="car" android:value="@array/carMustangSynonyms" />
+        </capability-binding>
+        <capability-binding android:key="custom.actions.intent.STOP_CAR">
+            <parameter-binding android:key="car" android:value="@array/carMustangSynonyms" />
+        </capability-binding>
+        <capability-binding android:key="custom.actions.intent.EXTEND_CAR">
+            <parameter-binding android:key="car" android:value="@array/carMustangSynonyms" />
+        </capability-binding>
+        <capability-binding android:key="custom.actions.intent.LOCK_CAR">
+            <parameter-binding android:key="car" android:value="@array/carMustangSynonyms" />
+        </capability-binding>
+        <capability-binding android:key="custom.actions.intent.UNLOCK_CAR">
+            <parameter-binding android:key="car" android:value="@array/carMustangSynonyms" />
+        </capability-binding>
+        <capability-binding android:key="custom.actions.intent.CAR_STATUS">
+            <parameter-binding android:key="car" android:value="@array/carMustangSynonyms" />
+        </capability-binding>
+    </shortcut>
+
+    <!-- ===== Static app shortcuts (clear labels) =====
+         Invoke by name from launchers, Samsung Modes and Routines,
+         Bixby routines, and other automation. Capability gating
+         still applies in CommandService: e.g. if the Mustang gains
+         remote start later, the dynamic shortcuts take over for it
+         and these remain harmless. Dynamic shortcut publishing
+         respects the per-activity shortcut cap minus these four. -->
+
+    <shortcut
+        android:shortcutId="static_start_escape"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_escape"
+        android:shortcutShortLabel="@string/shortcut_start_escape_short"
+        android:shortcutLongLabel="@string/shortcut_start_escape_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="carremote://command/start?car=escape"
+            android:targetPackage="com.raymondzook.carremote"
+            android:targetClass="com.raymondzook.carremote.ActionActivity" />
+        <capability-binding android:key="custom.actions.intent.START_CAR">
+            <parameter-binding android:key="car" android:value="@string/car_escape" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="static_stop_escape"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_escape"
+        android:shortcutShortLabel="@string/shortcut_stop_escape_short"
+        android:shortcutLongLabel="@string/shortcut_stop_escape_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="carremote://command/stop?car=escape"
+            android:targetPackage="com.raymondzook.carremote"
+            android:targetClass="com.raymondzook.carremote.ActionActivity" />
+        <capability-binding android:key="custom.actions.intent.STOP_CAR">
+            <parameter-binding android:key="car" android:value="@string/car_escape" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="static_lock_mustang"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_mustang"
+        android:shortcutShortLabel="@string/shortcut_lock_mustang_short"
+        android:shortcutLongLabel="@string/shortcut_lock_mustang_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="carremote://command/lock?car=mustang"
+            android:targetPackage="com.raymondzook.carremote"
+            android:targetClass="com.raymondzook.carremote.ActionActivity" />
+        <capability-binding android:key="custom.actions.intent.LOCK_CAR">
+            <parameter-binding android:key="car" android:value="@string/car_mustang" />
+        </capability-binding>
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="static_unlock_mustang"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_mustang"
+        android:shortcutShortLabel="@string/shortcut_unlock_mustang_short"
+        android:shortcutLongLabel="@string/shortcut_unlock_mustang_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="carremote://command/unlock?car=mustang"
+            android:targetPackage="com.raymondzook.carremote"
+            android:targetClass="com.raymondzook.carremote.ActionActivity" />
+        <capability-binding android:key="custom.actions.intent.UNLOCK_CAR">
+            <parameter-binding android:key="car" android:value="@string/car_mustang" />
+        </capability-binding>
+    </shortcut>
+
+</shortcuts>

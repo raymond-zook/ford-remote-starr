@@ -247,7 +247,26 @@ object Shortcuts {
             } catch (e: Exception) { /* never crash */ }
         }
         try {
-            sm.dynamicShortcuts = shortcuts
+            // v3.8: 4 static shortcuts (shortcuts.xml) share the
+            // per-activity cap with dynamic ones. Trim dynamic to
+            // the remaining slots (Extend first — it has no static
+            // twin) so publishing never fails wholesale and Modes
+            // and Routines keep working via static + dynamic.
+            val cap = try { sm.maxShortcutCountPerActivity } catch (e: Exception) { 4 }
+            val slots = (cap - 4).coerceAtLeast(0)
+            val toPublish = if (shortcuts.size <= slots) shortcuts else {
+                fun prio(id: String) = when {
+                    id.startsWith("extend_") -> 0
+                    id.startsWith("start_") -> 1
+                    id.startsWith("stop_") -> 2
+                    id.startsWith("lock_") -> 3
+                    id.startsWith("unlock_") -> 4
+                    else -> 5
+                }
+                // Rank gaps are fine; launcher sorts by rank.
+                shortcuts.sortedBy { prio(it.id) }.take(slots)
+            }
+            sm.dynamicShortcuts = toPublish
         } catch (e: Exception) {
             // Shortcut publishing must never crash the app.
         }
@@ -264,15 +283,155 @@ class App : Application() {
     }
 }
 
-/** No-UI entry point for Modes and Routines shortcuts. */
+/**
+ * No-UI entry point for Modes and Routines shortcuts, App Actions
+ * (Gemini/Google Assistant) fulfillment, static shortcuts, and the
+ * exported deep links any assistant/automation app can fire:
+ *   carremote://command/start|stop|extend|lock|unlock|status?car=escape|mustang
+ * car is optional (default car for that command). Everything routes
+ * into CommandService, so capability gating, confirmation
+ * notifications and the manually-started hide logic all apply.
+ */
 class ActionActivity : Activity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
-        val vin = intent?.getStringExtra("vin") ?: ""
-        val command = intent?.getStringExtra("command") ?: "remoteStart"
-        val label = intent?.getStringExtra("label")
-        CommandService.start(this, vin, command, label, source = "shortcut")
+        handle(intent)
         finish()
+    }
+
+    override fun onNewIntent(newIntent: Intent?) {
+        super.onNewIntent(newIntent)
+        handle(newIntent)
+        finish()
+    }
+
+    private fun handle(intent: Intent?) {
+        // Legacy Modes and Routines dynamic-shortcut extras.
+        val extraCommand = intent?.getStringExtra("command")
+        if (extraCommand != null) {
+            CommandService.start(
+                this, intent.getStringExtra("vin") ?: "", extraCommand,
+                intent.getStringExtra("label"), source = "shortcut"
+            )
+            return
+        }
+        // Deep link / App Actions fulfillment.
+        val data = intent?.data
+        val action = (data?.pathSegments?.firstOrNull()
+            ?: intent?.getStringExtra("action") ?: "status").lowercase()
+        val carParam = data?.getQueryParameter("car")
+            ?: intent?.getStringExtra("car")
+        val command = when (action) {
+            "start", "remotestart", "remote_start" -> "remoteStart"
+            "stop", "cancel", "cancelremotestart" -> "cancelRemoteStart"
+            "extend", "extendremotestart" -> "extendRemoteStart"
+            "lock" -> "lock"
+            "unlock" -> "unlock"
+            "status" -> "status"
+            else -> null
+        }
+        if (command == null) {
+            Notify.show(
+                this, "Car Remote ✗",
+                "Unknown command \"$action\". Use carremote://command/" +
+                    "start|stop|extend|lock|unlock|status?car=escape|mustang"
+            )
+            return
+        }
+        val vehicle = resolveVehicle(carParam, command)
+        if (vehicle == null) {
+            val msg = when {
+                !Store.signedIn(this) ->
+                    "Not signed in. Open Car Remote and sign in to Ford first."
+                carParam.isNullOrBlank() ->
+                    "No car available for that command. Open Car Remote and refresh your garage."
+                else ->
+                    "Couldn't find a car matching \"$carParam\". Try car=escape or car=mustang."
+            }
+            Notify.show(this, "Car Remote ✗", msg)
+            return
+        }
+        if (command == "status") {
+            reportStatus(vehicle, allCars = carParam.isNullOrBlank())
+            // Also open the app (it refreshes on open) so a voice
+            // "is my car running" lands on the live state.
+            try {
+                startActivity(
+                    Intent(this, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            } catch (e: Exception) { /* notification still posts */ }
+            return
+        }
+        CommandService.start(this, vehicle.vin, command, vehicle.label, source = "assistant")
+    }
+
+    /**
+     * Resolve ?car= (escape/mustang/label/detail substring, or an
+     * inline-inventory id) to a vehicle. Blank/"car" = default for
+     * the command: first remote-start car for start/stop/extend,
+     * first lockable for lock/unlock, first car for status.
+     */
+    private fun resolveVehicle(carParam: String?, command: String): Vehicle? {
+        val vehicles = Store.vehicles(this)
+        if (vehicles.isEmpty()) return null
+        val q = carParam?.trim()?.lowercase()
+        if (!q.isNullOrBlank() && q != "car" && q != "my car" && q != "the car") {
+            return vehicles.firstOrNull { v ->
+                v.label.equals(q, true) || v.detail.contains(q, true) ||
+                    q.contains(v.label.lowercase()) ||
+                    (q.contains("escape") &&
+                        (v.label.contains("Escape", true) || v.detail.contains("Escape", true))) ||
+                    (q.contains("mustang") &&
+                        (v.label.contains("Mustang", true) || v.detail.contains("Mustang", true)))
+            }
+        }
+        return when (command) {
+            "remoteStart", "cancelRemoteStart", "extendRemoteStart" ->
+                vehicles.firstOrNull { it.canRemoteStart } ?: vehicles.firstOrNull()
+            "lock", "unlock" ->
+                vehicles.firstOrNull { it.canRemoteLock } ?: vehicles.firstOrNull()
+            else -> vehicles.firstOrNull()
+        }
+    }
+
+    /** Fresh status fetch + result notification (hands-free answer). */
+    private fun reportStatus(vehicle: Vehicle, allCars: Boolean) {
+        val app = applicationContext
+        val targets = if (allCars) Store.vehicles(app) else listOf(vehicle)
+        Thread {
+            val lines = targets.map { v ->
+                val st = try {
+                    FordApi.fetchState(app, v)
+                } catch (e: Exception) {
+                    Store.state(app, v.vin)
+                }
+                statusLine(v, st)
+            }
+            Surfaces.refresh(app, publishWear = true)
+            Notify.show(app, "Car Remote status", lines.joinToString("\n"))
+        }.start()
+    }
+
+    private fun statusLine(v: Vehicle, st: CarState?): String {
+        if (st == null) return "${v.label}: no state yet — open Car Remote to refresh."
+        val run = when {
+            st.manuallyStarted -> "manually started (running)"
+            st.remoteStartActive ->
+                "remote-started, turns off in ${Fmt.countdown(st.shutoffRemainingMs())}" +
+                    " (off at ${Fmt.clock(st.shutoffAt!!)}" +
+                    (if (st.shutoffEstimated) ", estimated" else "") + ")"
+            st.running -> "running"
+            else -> "off"
+        }
+        val lock = when (st.lockState) {
+            "LOCKED" -> "locked"
+            "UNLOCKED" -> "unlocked"
+            "PARTLY" -> "partly locked"
+            else -> "lock state unknown"
+        }
+        val fuel = st.fuelPct?.let { ", fuel ${Fmt.num(it)}%" } ?: ""
+        return "${v.label}: $run, $lock$fuel (${Fmt.age(st.fetchedAt)})."
     }
 }
 
@@ -322,6 +481,23 @@ class CommandService : Service() {
             return
         }
         try {
+            // Manually-started guard (v3.7 setting, enforced in the
+            // engine so assistant/deep-link/stale-surface Stop and
+            // Extend are refused too, not just hidden in the UI):
+            // Ford can't stop or extend a manual ignition.
+            if (command in listOf("cancelRemoteStart", "extendRemoteStart") &&
+                Store.hideStopExtend(this, Store.state(this, vehicle.vin))
+            ) {
+                fail(
+                    vehicle, command,
+                    "${vehicle.label} was manually started — Ford can't " +
+                        "${FordApi.verb(command)} a manual start remotely. " +
+                        "Turn it off in the car. (Settings → \"Hide Stop/Extend " +
+                        "when manually started\" controls this.)",
+                    replyNode
+                )
+                return
+            }
             // Capability gating (strict: missing/ambiguous = unsupported).
             val unsupported = when (command) {
                 "remoteStart", "cancelRemoteStart", "extendRemoteStart" -> !vehicle.canRemoteStart

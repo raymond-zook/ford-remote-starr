@@ -5,4 +5,89 @@
     <string name="widget_mustang_desc">Mustang state and supported remote controls</string>
     <string name="widget_garage_desc">Both cars at a glance with quick start/stop</string>
     <string name="widget_quick_desc">One big start button for your chosen car</string>
+
+    <!-- v3.8 assistant surface: static shortcut labels -->
+    <string name="car_escape">Escape</string>
+    <string name="car_mustang">Mustang</string>
+    <string name="shortcut_start_escape_short">Start Escape</string>
+    <string name="shortcut_start_escape_long">Remote start the Escape</string>
+    <string name="shortcut_stop_escape_short">Stop Escape</string>
+    <string name="shortcut_stop_escape_long">Stop the Escape remote start</string>
+    <string name="shortcut_lock_mustang_short">Lock Mustang</string>
+    <string name="shortcut_lock_mustang_long">Lock the Mustang</string>
+    <string name="shortcut_unlock_mustang_short">Unlock Mustang</string>
+    <string name="shortcut_unlock_mustang_long">Unlock the Mustang</string>
+
+    <!-- Inline inventory synonyms for the $car parameter (en-US) -->
+    <string-array name="carEscapeSynonyms">
+        <item>Escape</item>
+        <item>Ford Escape</item>
+        <item>my Escape</item>
+        <item>the Escape</item>
+        <item>escape hybrid</item>
+    </string-array>
+    <string-array name="carMustangSynonyms">
+        <item>Mustang</item>
+        <item>Ford Mustang</item>
+        <item>my Mustang</item>
+        <item>the Mustang</item>
+        <item>mustang gt</item>
+    </string-array>
+
+    <!-- App Actions custom-intent query patterns (en-US).
+         Patterns are the part after an explicit invocation such as
+         "open Car Remote and …". $car extracts the car parameter. -->
+    <string-array name="startCarQueries">
+        <item>start my car</item>
+        <item>remote start my car</item>
+        <item>start the car</item>
+        <item>start my $car</item>
+        <item>start the $car</item>
+        <item>remote start the $car</item>
+        <item>remote start my $car</item>
+        <item>start $car</item>
+    </string-array>
+    <string-array name="stopCarQueries">
+        <item>stop my car</item>
+        <item>stop the car</item>
+        <item>turn off my car</item>
+        <item>stop my $car</item>
+        <item>stop the $car</item>
+        <item>turn off the $car</item>
+        <item>cancel remote start</item>
+        <item>cancel the remote start on my $car</item>
+    </string-array>
+    <string-array name="extendCarQueries">
+        <item>extend my car</item>
+        <item>extend the remote start</item>
+        <item>give my car more time</item>
+        <item>extend my $car</item>
+        <item>extend the $car</item>
+        <item>extend remote start on my $car</item>
+        <item>keep my $car running longer</item>
+    </string-array>
+    <string-array name="lockCarQueries">
+        <item>lock my car</item>
+        <item>lock the car</item>
+        <item>lock my $car</item>
+        <item>lock the $car</item>
+        <item>lock $car</item>
+    </string-array>
+    <string-array name="unlockCarQueries">
+        <item>unlock my car</item>
+        <item>unlock the car</item>
+        <item>unlock my $car</item>
+        <item>unlock the $car</item>
+        <item>unlock $car</item>
+    </string-array>
+    <string-array name="carStatusQueries">
+        <item>is my car running</item>
+        <item>car status</item>
+        <item>check my car</item>
+        <item>is my $car running</item>
+        <item>is the $car running</item>
+        <item>how long until my $car turns off</item>
+        <item>check the $car</item>
+        <item>is my $car locked</item>
+    </string-array>
 </resources>

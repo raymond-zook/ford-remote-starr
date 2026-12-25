@@ -7,7 +7,57 @@ Settings tiles, a Now Bar / Live Update shut-off countdown, and app
 shortcuts Samsung Modes and Routines can trigger (Then → Open an app or
 do an app action → Car Remote).
 
-Package `com.raymondzook.carremote`, v3.7 (versionCode 19), phone
+Package `com.raymondzook.carremote`, v3.8 (versionCode 20), phone
+
+v3.8: assistant-agnostic command surface — not just Gemini, any
+digital assistant / automation on the phone. Three routes, all
+funneling into the same command engine (capability gating,
+confirmation notifications, and the v3.7 manually-started
+Stop/Extend guard — now enforced in the engine, so assistant and
+deep-link triggers are refused with an explanation too):
+
+1. **App Actions custom intents** (Gemini / Google Assistant),
+   `res/xml/shortcuts.xml`: `custom.actions.intent.START_CAR`,
+   `STOP_CAR`, `EXTEND_CAR`, `LOCK_CAR`, `UNLOCK_CAR`,
+   `CAR_STATUS` (en-US), each with query patterns and a `car`
+   parameter (schema.org Text) guided by inline inventory
+   (Escape / Mustang + synonyms). Fulfillment is a deep link into
+   `ActionActivity`. Phrases to try (explicit invocation):
+   "Hey Google, open Car Remote and start my Escape",
+   "…and remote start the Escape", "…and stop my car",
+   "…and extend my Escape", "…and lock the Mustang",
+   "…and unlock my Mustang", "…and is my Escape running".
+   **Honest caveat:** Google registers App Actions capabilities
+   when a release is uploaded to Play Console, so a sideloaded
+   build may not be picked up by Gemini/Assistant until/unless
+   the app is Play-listed. Routes 2 and 3 work regardless.
+2. **Static app shortcuts** with clear labels — "Start Escape",
+   "Stop Escape", "Lock Mustang", "Unlock Mustang" — invocable
+   by name from launchers, Samsung Modes and Routines
+   (Then → Open an app or do an app action → Car Remote), and
+   Bixby routines. The capability-gated dynamic shortcuts remain;
+   publishing now respects the per-activity shortcut cap minus
+   the four static ones (Extend gets the first dynamic slot).
+   **Bixby voice:** native Bixby capsules require Samsung's
+   Bixby Marketplace, which a sideloaded app can't join; the
+   workaround is a Modes and Routines / Bixby routine that runs
+   one of these shortcuts (or opens a deep link below) — Bixby
+   voice launching an app shortcut by name works on some One UI
+   builds but isn't guaranteed.
+3. **Exported deep links** any assistant/automation app
+   (Tasker, MacroDroid, routines, other assistants) can fire:
+   `carremote://command/start?car=escape`,
+   `carremote://command/stop?car=escape`,
+   `carremote://command/extend?car=escape`,
+   `carremote://command/lock?car=mustang`,
+   `carremote://command/unlock?car=mustang`,
+   `carremote://command/status?car=escape`
+   (`car` optional = default car for that command; status with
+   no car reports both, posts a status notification with fresh
+   state, and opens the app). **Security note:** these links are
+   exported, so any app on the phone can fire them — including
+   unlock. That's the trade-off that makes assistant/automation
+   access work; every command still posts a result notification.
 
 v3.7: settings page (⚙ gear on the main screen, liquid-glass
 charcoal) with a switch "Hide Stop/Extend when manually started"
@@ -452,9 +502,10 @@ Start everywhere if unsupported. To try enabling:
 ## Safety
 
 Remote-start only in ventilated areas, never an enclosed garage.
-Check local idling laws. In-app Start/Unlock ask for confirmation;
-shortcut/routine/widget/watch/tile triggers execute immediately
-(that's their purpose) and always post a result notification.
+Check local idling laws. In-app Unlock asks for confirmation
+(Start doesn't, since v3.2); shortcut/routine/widget/watch/tile/
+assistant/deep-link triggers execute immediately (that's their
+purpose) and always post a result notification.
 
 ## First test (v2.0)
 

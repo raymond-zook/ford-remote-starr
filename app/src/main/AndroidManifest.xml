@@ -10,17 +10,28 @@
         <meta-data android:name="com.google.android.gms.version" android:value="@integer/google_play_services_version" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+            <!-- App Actions custom intents + static shortcuts (v3.8) -->
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts"/>
         </activity>
         <activity android:name=".LoginActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" android:label="Settings" />
         <activity android:name=".WidgetConfigActivity" android:exported="true" android:label="Choose car">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/></intent-filter>
         </activity>
-        <!-- No-UI entry point for Modes and Routines shortcuts. -->
+        <!-- No-UI entry point for Modes and Routines shortcuts,
+             App Actions fulfillment, and exported deep links any
+             assistant/automation can fire:
+             carremote://command/start|stop|extend|lock|unlock|status?car=escape|mustang -->
         <activity android:name=".ActionActivity" android:excludeFromRecents="true" android:exported="true" android:launchMode="singleInstance" android:noHistory="true" android:theme="@style/Theme.CarRemote.Action">
             <intent-filter>
                 <action android:name="com.raymondzook.carremote.ACTION_COMMAND"/>
                 <category android:name="android.intent.category.DEFAULT"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="carremote" android:host="command"/>
             </intent-filter>
         </activity>
         <service android:name=".CommandService" android:exported="false" android:foregroundServiceType="dataSync" />
