@@ -7,7 +7,12 @@ Settings tiles, a Now Bar / Live Update shut-off countdown, and app
 shortcuts Samsung Modes and Routines can trigger (Then → Open an app or
 do an app action → Car Remote).
 
-Package `com.raymondzook.carremote`, v3.2 (versionCode 14), phone
+Package `com.raymondzook.carremote`, v3.3 (versionCode 15), phone
+
+v3.3: thin subtle lighter liquid-glass rim on the widget frosted
+edge (pale ice at the light-catching corner + 1dp hairline, fading
+darker; neutral-cool, not warm) — liquid glass preset update,
+widgets only; charcoal less-blue body unchanged. App cards unchanged.
 
 v3.2: already-running detection however the car was started (this
 app, Ford app, key fob). During a remote start Ford's
