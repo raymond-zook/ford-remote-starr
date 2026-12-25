@@ -17,6 +17,17 @@ for b in art/base64/*.b64; do
   rel=$(basename "$b" .b64 | sed 's|__|/|g')
   if [ ! -f "$rel" ]; then mkdir -p "$(dirname "$rel")"; base64 -d "$b" > "$rel"; echo "decoded $rel"; fi
 done
+# Raymond's shortcut silhouette art: if the source image is present,
+# (re)generate the transparent shortcut icons + their base64 copies.
+if [ -f ~/workspace/user/files/10308_6_huc2.jpg ]; then
+  cp ~/workspace/user/files/10308_6_huc2.jpg art/shortcut-source.jpg
+fi
+if [ -f ~/workspace/user/files/car-silhouettes_7_ajo3.zip ]; then
+  cp ~/workspace/user/files/car-silhouettes_7_ajo3.zip art/car-silhouettes.zip
+fi
+if [ -f art/shortcut-source.jpg ] || [ -f art/car-silhouettes.zip ]; then
+  python3 art/process_shortcuts.py
+fi
 ~/workspace/toolchain/gradle-8.9/bin/gradle --no-daemon --offline --max-workers=1 -Dkotlin.compiler.execution.strategy=in-process :app:assembleRelease :wear:assembleRelease
 cp app/build/outputs/apk/release/app-release.apk ~/workspace/your_files/v${VER}carremote.apk
 cp wear/build/outputs/apk/release/wear-release.apk ~/workspace/your_files/v${VER}carremote-wear.apk

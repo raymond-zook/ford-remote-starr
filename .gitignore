@@ -24,3 +24,7 @@ captures/
 art/*.webp
 art/*.png
 art/*.json
+art/*.jpg
+art/*.zip
+push-message.txt
+push-paths.txt

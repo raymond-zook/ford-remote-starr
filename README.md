@@ -7,7 +7,7 @@ Settings tiles, a Now Bar / Live Update shut-off countdown, and app
 shortcuts Samsung Modes and Routines can trigger (Then → Open an app or
 do an app action → Car Remote).
 
-Package `com.raymondzook.carremote`, v2.9 (versionCode 11), phone
+Package `com.raymondzook.carremote`, v3.0 (versionCode 12), phone
 minSdk 29, Wear minSdk 30.
 
 ## Building
@@ -59,10 +59,16 @@ cropped by `art/process_art.py` into transparent WebP assets in
 `res/drawable-nodpi/` (`car_escape_art`, `car_mustang_art`). It is
 used on widgets/watch only: all widgets, the widget car picker, and
 Wear. The launcher app icon is the old blue power symbol
-(`ic_launcher_foreground`), and the in-app UI plus dynamic shortcut
-icons use the traced vectors of the actual cars
-(`ic_car_escape`/`ic_car_mustang`) — no car pictures in the actual
-app, its launcher icon, or its shortcuts. Quick Settings tiles keep
+(`ic_launcher_foreground`), and the in-app UI uses Ford's server
+image (traced-vector fallback). Dynamic shortcut icons use Raymond's
+own black silhouette line-art (front 3/4 Mustang + Escape;
+`art/car-silhouettes.zip` separate images preferred, else cropped
+from `art/shortcut-source.jpg`, processed by `art/process_shortcuts.py`
+in build.sh): white background removed, silhouette recolored
+ice-white with transparent detail lines on a dark frosted-ring disc
+(black-on-dark wouldn't read at shortcut size); processed PNGs are
+committed base64 in `art/base64/` like the other art, with the
+traced vectors as fallback if absent. Quick Settings tiles keep
 white silhouette vectors. Runtime art is looked up by resource name,
 so a checkout without the binary assets still builds and falls back
 to the traced vectors.
@@ -232,7 +238,8 @@ Long-press home screen → Widgets → Car Remote:
    car (configure screen on placement; defaults to first
    remote-start-capable car), last-result line.
 
-Theme (v2.7, kept in v2.8): **liquid glass black and blue** in the widgets *and
+Theme (v2.7, kept in v2.8; widget bodies shifted to neutral
+charcoal / much less blue in v3.0): **liquid glass black and blue** in the widgets *and
 the phone app itself* — black textured backdrop (woven dot grid,
 drifting blue glows, glossy bubbles), translucent black-blue glass
 cards/widgets with **dim frosted ice edges** (low-alpha blue rim, little white — toned down in v2.8)
@@ -391,6 +398,13 @@ shortcut/routine/widget/watch/tile triggers execute immediately
 8. Run your existing Modes and Routines routine — it should still
    work, and the shortcut list should now match capabilities
    (Start/Extend/Stop Escape + Lock Mustang if Mustang can't start).
+
+## v3.0 note
+
+Shortcut icons are Raymond's black silhouette line-art (Mustang top,
+Escape bottom) recolored ice-white on dark discs; widget glass
+bodies are neutral charcoal translucent (much less blue), frosted
+edges dim ice, app cards dialed down to match.
 
 ## v2.9 note
 

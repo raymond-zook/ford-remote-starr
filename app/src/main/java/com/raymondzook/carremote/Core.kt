@@ -97,32 +97,48 @@ object Shortcuts {
     private val iconCache = mutableMapOf<Boolean, Icon>()
 
     /**
-     * Traced vector of the actual car (ic_car_escape blue /
-     * ic_car_mustang red) rendered on a dark frosted-ring disc.
-     * Raymond wants the car vectors on shortcuts, not the sketch art.
+     * Raymond's black silhouette line-art (front 3/4 Mustang top /
+     * Escape bottom, art/process_shortcuts.py) recolored ice-white
+     * with transparent detail lines, on a dark frosted-ring disc —
+     * black-on-dark wouldn't read at shortcut size. Falls back to the
+     * traced car vector if the processed asset is absent.
      */
     private fun shortcutIcon(ctx: Context, mustang: Boolean): Icon =
         iconCache.getOrPut(mustang) {
-            val car = ctx.getDrawable(CarArt.vectorRes(mustang))
-            if (car == null) {
-                Icon.createWithResource(ctx, CarArt.vectorRes(mustang))
+            val resId = ctx.resources.getIdentifier(
+                if (mustang) "shortcut_mustang" else "shortcut_escape",
+                "drawable", ctx.packageName
+            )
+            val bmp = if (resId != 0) android.graphics.BitmapFactory.decodeResource(
+                ctx.resources, resId
+            ) else null
+            val s = 256
+            val out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
+            val c = Canvas(out)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            p.color = 0xFF101214.toInt()
+            c.drawCircle(s / 2f, s / 2f, s / 2f, p)
+            p.style = Paint.Style.STROKE; p.strokeWidth = 5f
+            p.color = 0x66B3E5FC.toInt()
+            c.drawCircle(s / 2f, s / 2f, s / 2f - 5f, p)
+            if (bmp != null) {
+                val w = s * 0.90f
+                val h = w * bmp.height / bmp.width
+                c.drawBitmap(
+                    bmp, null,
+                    RectF((s - w) / 2, (s - h) / 2, (s + w) / 2, (s + h) / 2),
+                    Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                )
             } else {
-                val s = 256
-                val out = Bitmap.createBitmap(s, s, Bitmap.Config.ARGB_8888)
-                val c = Canvas(out)
-                val p = Paint(Paint.ANTI_ALIAS_FLAG)
-                p.color = 0xFF14161A.toInt()
-                c.drawCircle(s / 2f, s / 2f, s / 2f, p)
-                p.style = Paint.Style.STROKE; p.strokeWidth = 5f
-                p.color = 0xFFB3E5FC.toInt()
-                c.drawCircle(s / 2f, s / 2f, s / 2f - 5f, p)
-                // Vector viewport is 480x200; fit width, center vertically.
-                val w = (s * 0.88f).toInt()
-                val h = w * 200 / 480
-                car.setBounds((s - w) / 2, (s - h) / 2, (s + w) / 2, (s + h) / 2)
-                car.draw(c)
-                Icon.createWithBitmap(out)
+                val car = ctx.getDrawable(CarArt.vectorRes(mustang))
+                if (car != null) {
+                    val w = (s * 0.88f).toInt()
+                    val h = w * 200 / 480
+                    car.setBounds((s - w) / 2, (s - h) / 2, (s + w) / 2, (s + h) / 2)
+                    car.draw(c)
+                }
             }
+            Icon.createWithBitmap(out)
         }
 
     /**

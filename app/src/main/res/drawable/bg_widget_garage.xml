@@ -6,13 +6,13 @@
     <item>
         <shape android:shape="rectangle">
             <corners android:radius="32dp"/>
-            <gradient android:startColor="#409FD8EF" android:centerColor="#264FC3F7" android:endColor="#142E7FB8" android:angle="315"/>
+            <gradient android:startColor="#2E9FD8EF" android:centerColor="#1A6FA8C9" android:endColor="#0D3D5A73" android:angle="315"/>
         </shape>
     </item>
     <item android:left="2dp" android:top="2dp" android:right="2dp" android:bottom="2dp">
         <shape android:shape="rectangle">
             <corners android:radius="30dp"/>
-            <gradient android:startColor="#8C0A1622" android:centerColor="#73060D16" android:endColor="#6603080F" android:angle="315"/>
+            <gradient android:startColor="#8C17191C" android:centerColor="#73111315" android:endColor="#660A0B0D" android:angle="315"/>
             <stroke android:width="1dp" android:color="#07FFFFFF"/>
         </shape>
     </item>
@@ -30,7 +30,7 @@
     <item android:left="16dp" android:right="16dp" android:bottom="3dp" android:height="14dp">
         <shape android:shape="rectangle">
             <corners android:radius="32dp"/>
-            <gradient android:startColor="#00FFFFFF" android:endColor="#0F4FC3F7" android:angle="270"/>
+            <gradient android:startColor="#00FFFFFF" android:endColor="#086FA8C9" android:angle="270"/>
         </shape>
     </item>
 </layer-list>
