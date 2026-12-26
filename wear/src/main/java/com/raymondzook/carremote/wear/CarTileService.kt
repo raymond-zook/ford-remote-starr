@@ -31,12 +31,17 @@ import com.google.common.util.concurrent.ListenableFuture
 import org.json.JSONObject
 
 /**
- * Wear tile: one-tap Start (or Extend while running) for the default
- * remote-start-capable car, with live state/countdown text from the
- * phone-synced cache. Tap launches TileActionActivity on the watch,
- * which messages the phone via the same relay as the watch app.
- * If no car supports remote start, the tile shows state and opens
- * the watch app instead — no start is offered.
+ * Wear tile (v4.0 shortcuts grid — the closest third-party surface
+ * to Samsung's system-only watch quick panel, which has no API):
+ * one-tap Start/Extend, Stop (only while remote-started), Lock and
+ * Unlock for the default remote-start-capable car (else the first
+ * lockable car, lock/unlock only), with silhouette art and live
+ * state/countdown from the phone-synced cache. Capability gating is
+ * identical to the watch app: no Start/Stop/Extend without
+ * remoteStart, no Lock/Unlock without remoteLock, and Stop/Extend
+ * hidden for a manually started car when that setting is on.
+ * Taps launch TileActionActivity, which messages the phone via the
+ * same relay as the watch app and shows sending/result.
  */
 class CarTileService : TileService() {
 
@@ -44,6 +49,7 @@ class CarTileService : TileService() {
         requestParams: RequestBuilders.TileRequest
     ): ListenableFuture<TileBuilders.Tile> {
         val vehicle = WearStore.defaultStartVehicle(this)
+            ?: WearStore.vehicles(this).firstOrNull { it.canLock }
         val anyVehicle = WearStore.vehicles(this).firstOrNull()
         val layout = buildLayout(vehicle, anyVehicle)
         val tile = TileBuilders.Tile.Builder()
@@ -106,16 +112,16 @@ class CarTileService : TileService() {
             column.addContent(
                 text(
                     if (anyVehicle == null) "Open the phone app to sync"
-                    else "No remote-start car\n${anyVehicle.label}: " +
+                    else "${anyVehicle.label}: " +
                         if (anyVehicle.running) "running" else "off",
                     14f, 0xFFB0BEC5.toInt()
                 )
             )
-            column.addContent(button("Open app", 0xFF37474F.toInt(), null, null))
+            column.addContent(button("Open app", 0xFF37474F.toInt(), null, null, wide = true))
         } else {
             val running = vehicle.running
             // Manually started + hide setting (synced from phone):
-            // no Extend button — Ford can't extend a manual ignition.
+            // no Stop/Extend — Ford can't touch a manual ignition.
             val hideStopExtend = WearStore.hideStopExtend(this, vehicle)
             column.addContent(
                 LayoutElementBuilders.Image.Builder()
@@ -124,14 +130,14 @@ class CarTileService : TileService() {
                             vehicle.detail.contains("Mustang", true)
                         ) "mustang" else "escape"
                     )
-                    .setWidth(dp(118f))
-                    .setHeight(dp(50f))
+                    .setWidth(dp(82f))
+                    .setHeight(dp(35f))
                     .setContentScaleMode(
                         LayoutElementBuilders.CONTENT_SCALE_MODE_FIT
                     )
                     .build()
             )
-            column.addContent(text(vehicle.label, 20f, 0xFFECEFF1.toInt(), bold = true))
+            column.addContent(text(vehicle.label, 17f, 0xFFECEFF1.toInt(), bold = true))
             column.addContent(
                 text(
                     when {
@@ -141,21 +147,65 @@ class CarTileService : TileService() {
                         running -> "Running"
                         vehicle.lockState == "LOCKED" -> "Off · Locked"
                         vehicle.lockState == "UNLOCKED" -> "Off · Unlocked"
+                        vehicle.lockState == "PARTLY" -> "Off · Partly locked"
                         else -> "Off"
                     } + (vehicle.fuelPct?.let { " · fuel ${it.toInt()}%" } ?: ""),
-                    14f,
+                    12f,
                     if (running) 0xFFA5D6A7.toInt() else 0xFFB0BEC5.toInt()
                 )
             )
-            column.addContent(
-                if (hideStopExtend) button("Open app", 0xFF37474F.toInt(), null, null)
-                else button(
-                    if (running) "+ Extend" else "▶ Start ${vehicle.label}",
-                    if (running) 0xFF1565C0.toInt() else 0xFF2E7D32.toInt(),
-                    vehicle.vin,
-                    if (running) "extendRemoteStart" else "remoteStart"
+            // Shortcuts grid (v4.0), capability-gated like the
+            // watch app. Stop only while remote-started; Extend
+            // shows while running unless the manually-started hide
+            // setting suppresses it.
+            val cells = mutableListOf<LayoutElementBuilders.LayoutElement>()
+            if (vehicle.canStart && !hideStopExtend) {
+                if (running) {
+                    cells += button(
+                        "+ Extend", 0xFF1565C0.toInt(),
+                        vehicle.vin, "extendRemoteStart"
+                    )
+                    if (vehicle.remoteStartActive) {
+                        cells += button(
+                            "■ Stop", 0xFF455A64.toInt(),
+                            vehicle.vin, "cancelRemoteStart"
+                        )
+                    }
+                } else {
+                    cells += button(
+                        "▶ Start", 0xFF2E7D32.toInt(),
+                        vehicle.vin, "remoteStart"
+                    )
+                }
+            }
+            if (vehicle.canLock) {
+                cells += button("Lock", 0xFF283593.toInt(), vehicle.vin, "lock")
+                cells += button("Unlock", 0xFF37474F.toInt(), vehicle.vin, "unlock")
+            }
+            if (cells.isEmpty()) {
+                cells += button("Open app", 0xFF37474F.toInt(), null, null, wide = true)
+            }
+            // Two per row; a lone trailing cell stays half-width so
+            // the grid doesn't jump around between states.
+            for (rowCells in cells.chunked(2)) {
+                val row = LayoutElementBuilders.Row.Builder()
+                    .setWidth(wrap())
+                    .setHeight(wrap())
+                rowCells.forEachIndexed { i, cell ->
+                    if (i > 0) {
+                        row.addContent(
+                            LayoutElementBuilders.Spacer.Builder()
+                                .setWidth(dp(6f)).setHeight(dp(1f)).build()
+                        )
+                    }
+                    row.addContent(cell)
+                }
+                column.addContent(row.build())
+                column.addContent(
+                    LayoutElementBuilders.Spacer.Builder()
+                        .setWidth(dp(1f)).setHeight(dp(5f)).build()
                 )
-            )
+            }
             column.addContent(text(WFmt.age(vehicle.fetchedAt), 11f, 0xFF78909C.toInt()))
         }
 
@@ -178,7 +228,8 @@ class CarTileService : TileService() {
     }
 
     private fun button(
-        label: String, color: Int, vin: String?, command: String?
+        label: String, color: Int, vin: String?, command: String?,
+        wide: Boolean = false
     ): LayoutElementBuilders.LayoutElement {
         val activity = ActionBuilders.AndroidActivity.Builder()
             .setPackageName(packageName)
@@ -192,7 +243,7 @@ class CarTileService : TileService() {
             )
         }
         val clickable = ModifiersBuilders.Clickable.Builder()
-            .setId("tile_action")
+            .setId("tile_${command ?: "open"}")
             .setOnClick(
                 ActionBuilders.LaunchAction.Builder()
                     .setAndroidActivity(activity.build())
@@ -200,8 +251,8 @@ class CarTileService : TileService() {
             )
             .build()
         return LayoutElementBuilders.Box.Builder()
-            .setWidth(dp(150f))
-            .setHeight(dp(52f))
+            .setWidth(dp(if (wide) 150f else 88f))
+            .setHeight(dp(if (wide) 52f else 42f))
             .setHorizontalAlignment(HORIZONTAL_ALIGN_CENTER)
             .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
             .setModifiers(
@@ -212,19 +263,21 @@ class CarTileService : TileService() {
                             .setColor(argb(color))
                             .setCorner(
                                 ModifiersBuilders.Corner.Builder()
-                                    .setRadius(dp(26f))
+                                    .setRadius(dp(if (wide) 26f else 22f))
                                     .build()
                             )
                             .build()
                     )
                     .build()
             )
-            .addContent(text(label, 16f, 0xFFFFFFFF.toInt(), bold = true))
+            .addContent(
+                text(label, if (wide) 16f else 14f, 0xFFFFFFFF.toInt(), bold = true)
+            )
             .build()
     }
 
     companion object {
-        private const val RESOURCES_VERSION = "2"
+        private const val RESOURCES_VERSION = "3"
     }
 }
 
@@ -278,11 +331,13 @@ class TileActionActivity : Activity(), MessageClient.OnMessageReceivedListener {
         })
         setContentView(root)
 
+        WearHaptics.tap(this)
         Wearable.getMessageClient(this).addListener(this)
         WearRelay.sendCommand(this, vin, command) { error ->
             runOnUiThread {
                 ring.mode = WearRingView.Mode.CROSS
                 status.text = error
+                WearHaptics.failure(this)
             }
         }
         // Don't hang forever if the phone never replies.
@@ -290,6 +345,7 @@ class TileActionActivity : Activity(), MessageClient.OnMessageReceivedListener {
             if (ring.mode == WearRingView.Mode.SPINNING) {
                 ring.mode = WearRingView.Mode.CROSS
                 status.text = "No reply from phone yet. Check the phone notification / Ford app."
+                WearHaptics.failure(this)
             }
         }, 100_000)
     }
@@ -307,6 +363,7 @@ class TileActionActivity : Activity(), MessageClient.OnMessageReceivedListener {
             o.optJSONObject("sync")?.let { WearStore.save(this, it.toString()) }
             val ok = o.optBoolean("success")
             TileService.getUpdater(this).requestUpdate(CarTileService::class.java)
+            if (ok) WearHaptics.success(this) else WearHaptics.failure(this)
             runOnUiThread {
                 ring.mode = if (ok) WearRingView.Mode.CHECK else WearRingView.Mode.CROSS
                 status.text = o.optString("message")
@@ -318,6 +375,8 @@ class TileActionActivity : Activity(), MessageClient.OnMessageReceivedListener {
         "remoteStart" -> "start"
         "extendRemoteStart" -> "extend"
         "cancelRemoteStart" -> "stop"
+        "lock" -> "lock"
+        "unlock" -> "unlock"
         else -> command
     }
 }

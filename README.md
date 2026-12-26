@@ -7,7 +7,30 @@ Settings tiles, a Now Bar / Live Update shut-off countdown, and app
 shortcuts Samsung Modes and Routines can trigger (Then → Open an app or
 do an app action → Car Remote).
 
-Package `com.raymondzook.carremote`, v3.9 (versionCode 21), phone
+Package `com.raymondzook.carremote`, v4.0 (versionCode 22), phone
+
+v4.0: (1) Wear Tile is now a shortcuts grid — the closest
+third-party surface to Samsung's watch quick panel (system-only,
+no API for apps to add quick-panel shortcuts). One-tap
+Start/Extend, Stop (only while remote-started), Lock and Unlock
+for the default remote-start-capable car, silhouette art +
+state/countdown kept, capability gating identical to the watch
+app (a lock-only car gets Lock/Unlock; manually-started hide
+setting respected). No watch-face complication: the
+androidx.wear.watchface complications library is not in the
+vendored offline dependencies, and no new network dependency was
+added. (2) Watch app command feedback moved inside the tapped
+button: the separate spinner + "Sending to phone" text above the
+buttons is gone; the tapped button shows a small spinning
+indicator at its left edge while in flight, then a brief
+check/cross in the same spot, with every other button
+disabled/dimmed meanwhile so nothing double-fires (100 s
+no-reply bound, same as the tile action). (3) Vibration: short
+tick on every watch command tap (tile taps too), two ticks on
+success, one longer buzz on failure, respecting the system
+haptic setting (`VIBRATE` permission added to Wear only); phone
+home-screen command buttons keep their haptic tick through the
+shared send path, made slightly more feelable.
 
 v3.9: (1) Wear APK uses the same icons as the phone APK — launcher
 is the exact blue power symbol (`#4FC3F7` on `#10222E`, same path,
@@ -442,9 +465,10 @@ Relay: watch → `/carremote/command` {vin, command}; phone executes and
 replies `/carremote/result`; phone publishes vehicles + capabilities +
 state on `/carremote/state` (DataClient) on change/refresh and on watch
 `/carremote/sync`. Clear messages for phone unreachable / signed out /
-unsupported car. Tile: one-tap Start/Extend for the default supported
-car + state/countdown; tap launches a watch activity that messages the
-phone through the same relay and shows the result.
+unsupported car. Tile (v4.0 shortcuts grid): one-tap Start/Extend,
+Stop while remote-started, Lock and Unlock for the default supported
+car + silhouette/state/countdown; tap launches a watch activity that
+messages the phone through the same relay and shows the result.
 
 ## How it works (unofficial Ford API)
 

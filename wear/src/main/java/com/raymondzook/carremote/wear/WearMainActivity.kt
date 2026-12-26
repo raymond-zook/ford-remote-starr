@@ -16,6 +16,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -94,7 +95,14 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
     private lateinit var scroll: ScrollView
     private var selectedVin: String? = null
     private var statusOverride: String? = null
-    private var ringMode = WearRingView.Mode.IDLE
+    // v4.0: progress lives inside the tapped button, not above it.
+    // inFlightCommand = command awaiting the phone's result (all other
+    // buttons disabled meanwhile); resultCommand/resultOk briefly show
+    // a check/cross inside that same button after it resolves.
+    private var inFlightCommand: String? = null
+    private var resultCommand: String? = null
+    private var resultOk: Boolean = false
+    private var resultToken = 0
     private var ambient = false
     private val handler = Handler(Looper.getMainLooper())
     private var countdownView: TextView? = null
@@ -174,15 +182,22 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
             o.optJSONObject("sync")?.let { WearStore.save(this, it.toString()) }
             val ok = o.optBoolean("success")
             statusOverride = o.optString("message")
-            ringMode = if (ok) WearRingView.Mode.CHECK else WearRingView.Mode.CROSS
+            // Show check/cross inside the button that was tapped.
+            resultCommand = inFlightCommand
+            resultOk = ok
+            inFlightCommand = null
+            val token = ++resultToken
+            if (ok) WearHaptics.success(this) else WearHaptics.failure(this)
             TileService.getUpdater(this).requestUpdate(CarTileService::class.java)
             runOnUiThread {
                 render()
                 if (!ok) shake(root)
                 handler.postDelayed({
-                    ringMode = WearRingView.Mode.IDLE
-                    statusOverride = null
-                    render()
+                    if (token == resultToken && inFlightCommand == null) {
+                        resultCommand = null
+                        statusOverride = null
+                        render()
+                    }
                 }, 6000)
             }
         } catch (e: Exception) { /* ignore malformed */ }
@@ -250,7 +265,9 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
             setPadding(0, 4, 0, 4)
         }
 
-    private fun bigButton(label: String, color: Int, onClick: () -> Unit): Button =
+    private fun bigButton(
+        label: String, color: Int, enabled: Boolean = true, onClick: () -> Unit
+    ): Button =
         Button(this).apply {
             text = label; textSize = 17f; minHeight = 62
             setTextColor(0xFFFFFFFF.toInt())
@@ -259,11 +276,83 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
                 cornerRadius = 31f; setColor((color and 0x00FFFFFF) or 0xB3000000.toInt()); setStroke(2, 0x5981D4FA)
             }
             stateListAnimator = null
+            isEnabled = enabled
+            alpha = if (enabled) 1f else 0.45f
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
             ).apply { setMargins(0, 6, 0, 6) }
             setOnClickListener { onClick() }
         }
+
+    /**
+     * Command button with its progress inside it (v4.0): while this
+     * command is in flight a small spinner spins at the button's left
+     * edge; on resolve it briefly becomes a check/cross in the same
+     * spot. Every command button is disabled while one is in flight
+     * (the in-flight one stays full-alpha so the spinner reads), so
+     * nothing can double-fire.
+     */
+    private fun commandButton(
+        label: String, color: Int, v: WearVehicle, command: String,
+        textSize: Float = 17f, minHeightPx: Int = 62, cornerPx: Float = 31f,
+        solid: Boolean = false
+    ): FrameLayout {
+        val inFlight = inFlightCommand == command
+        val showingResult = inFlightCommand == null && resultCommand == command
+        val frame = FrameLayout(this)
+        val button = Button(this).apply {
+            text = label; this.textSize = textSize; minHeight = minHeightPx
+            // Reserve the left edge for the in-button spinner/check
+            // so it never overlaps the label (symmetric, no jump
+            // when the indicator appears).
+            setPadding(44, 0, 44, 0)
+            setTextColor(0xFFFFFFFF.toInt())
+            setTypeface(typeface, Typeface.BOLD)
+            background = GradientDrawable().apply {
+                cornerRadius = cornerPx
+                setColor(
+                    if (solid) color
+                    else (color and 0x00FFFFFF) or 0xB3000000.toInt()
+                )
+                if (!solid) setStroke(2, 0x5981D4FA)
+            }
+            stateListAnimator = null
+            isEnabled = inFlightCommand == null
+            contentDescription = when {
+                inFlight -> "$label, sending"
+                showingResult && resultOk -> "$label, succeeded"
+                showingResult -> "$label, failed"
+                else -> label
+            }
+            setOnClickListener { send(v, command) }
+        }
+        frame.addView(
+            button,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        if (inFlight || showingResult) {
+            val ring = WearRingView(this).apply {
+                mode = when {
+                    inFlight -> WearRingView.Mode.SPINNING
+                    resultOk -> WearRingView.Mode.CHECK
+                    else -> WearRingView.Mode.CROSS
+                }
+                contentDescription = button.contentDescription
+            }
+            frame.addView(
+                ring,
+                FrameLayout.LayoutParams(30, 30).apply {
+                    gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                    setMargins(16, 0, 0, 0)
+                }
+            )
+        }
+        frame.alpha = if (inFlightCommand == null || inFlight) 1f else 0.45f
+        return frame
+    }
 
     private fun render() {
         if (!::root.isInitialized) return
@@ -304,13 +393,15 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
                         setStroke(2, 0x5981D4FA)
                     }
                     stateListAnimator = null
+                    isEnabled = inFlightCommand == null
+                    alpha = if (inFlightCommand == null) 1f else 0.45f
                     layoutParams = LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
                     ).apply { setMargins(4, 6, 4, 6) }
                     setOnClickListener {
                         selectedVin = car.vin
                         statusOverride = null
-                        ringMode = WearRingView.Mode.IDLE
+                        resultCommand = null
                         render()
                     }
                 })
@@ -377,15 +468,9 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
 
         if (ambient) return // dim static state only in ambient
 
-        val ring = WearRingView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(54, 54).apply {
-                gravity = Gravity.CENTER_HORIZONTAL
-                setMargins(0, 8, 0, 2)
-            }
-            mode = ringMode
-            contentDescription = "Command progress"
-        }
-        root.addView(ring)
+        // No spinner/"Sending to phone" above the buttons (v4.0):
+        // progress is inside the tapped button. Only the result
+        // message text remains here.
         statusOverride?.let {
             root.addView(text(it, 13f, 0xFFBBDEFB.toInt()))
         }
@@ -398,15 +483,30 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
                     13f, 0xFF81D4FA.toInt()
                 ))
             } else if (v.running) {
-                root.addView(bigButton("+ Extend", 0xFF1565C0.toInt()) {
-                    send(v, "extendRemoteStart")
+                root.addView(commandButton(
+                    "+ Extend", 0xFF1565C0.toInt(), v, "extendRemoteStart"
+                ).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { setMargins(0, 6, 0, 6) }
                 })
-                root.addView(bigButton("■ Stop", 0xFF455A64.toInt()) {
-                    send(v, "cancelRemoteStart")
+                root.addView(commandButton(
+                    "■ Stop", 0xFF455A64.toInt(), v, "cancelRemoteStart"
+                ).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { setMargins(0, 6, 0, 6) }
                 })
             } else {
-                root.addView(bigButton("▶ Start ${v.label}", 0xFF2E7D32.toInt()) {
-                    send(v, "remoteStart")
+                root.addView(commandButton(
+                    "▶ Start ${v.label}", 0xFF2E7D32.toInt(), v, "remoteStart"
+                ).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT
+                    ).apply { setMargins(0, 6, 0, 6) }
                 })
             }
         } else {
@@ -414,31 +514,27 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
         }
         if (v.canLock) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            row.addView(Button(this).apply {
-                text = "Lock"; textSize = 15f; minHeight = 54
-                setTextColor(0xFFFFFFFF.toInt())
-                background = GradientDrawable().apply {
-                    cornerRadius = 27f; setColor(0xFF283593.toInt())
-                }
-                stateListAnimator = null
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    .apply { setMargins(0, 6, 5, 6) }
-                setOnClickListener { send(v, "lock") }
+            row.addView(commandButton(
+                "Lock", 0xFF283593.toInt(), v, "lock",
+                textSize = 15f, minHeightPx = 54, cornerPx = 27f, solid = true
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { setMargins(0, 6, 5, 6) }
             })
-            row.addView(Button(this).apply {
-                text = "Unlock"; textSize = 15f; minHeight = 54
-                setTextColor(0xFFFFFFFF.toInt())
-                background = GradientDrawable().apply {
-                    cornerRadius = 27f; setColor(0xFF37474F.toInt())
-                }
-                stateListAnimator = null
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    .apply { setMargins(5, 6, 0, 6) }
-                setOnClickListener { send(v, "unlock") }
+            row.addView(commandButton(
+                "Unlock", 0xFF37474F.toInt(), v, "unlock",
+                textSize = 15f, minHeightPx = 54, cornerPx = 27f, solid = true
+            ).apply {
+                layoutParams = LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f
+                ).apply { setMargins(5, 6, 0, 6) }
             })
             root.addView(row)
         }
-        root.addView(bigButton("⟳ Refresh", 0xFF263238.toInt()) {
+        root.addView(bigButton(
+            "⟳ Refresh", 0xFF263238.toInt(), enabled = inFlightCommand == null
+        ) {
             statusOverride = "Syncing with phone…"
             WearRelay.requestSync(this)
             render()
@@ -449,13 +545,36 @@ class WearMainActivity : androidx.fragment.app.FragmentActivity(), MessageClient
     }
 
     private fun send(v: WearVehicle, command: String) {
-        ringMode = WearRingView.Mode.SPINNING
-        statusOverride = "Sending to phone…"
+        if (inFlightCommand != null) return // no double-fire
+        WearHaptics.tap(this)
+        inFlightCommand = command
+        resultCommand = null
+        statusOverride = null
+        val token = ++resultToken
         render()
+        // Don't spin forever if the phone never replies (same 100 s
+        // bound as the tile action); the phone still posts its own
+        // result notification either way.
+        handler.postDelayed({
+            if (token == resultToken && inFlightCommand == command) {
+                inFlightCommand = null
+                resultCommand = command
+                resultOk = false
+                statusOverride =
+                    "No reply from phone yet. Check the phone notification / Ford app."
+                WearHaptics.failure(this)
+                render()
+                shake(root)
+            }
+        }, 100_000)
         WearRelay.sendCommand(this, v.vin, command) { error ->
             runOnUiThread {
-                ringMode = WearRingView.Mode.CROSS
+                if (inFlightCommand != command) return@runOnUiThread
+                inFlightCommand = null
+                resultCommand = command
+                resultOk = false
                 statusOverride = error
+                WearHaptics.failure(this)
                 render()
                 shake(root)
             }

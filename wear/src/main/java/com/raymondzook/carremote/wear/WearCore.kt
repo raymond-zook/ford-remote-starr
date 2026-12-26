@@ -149,6 +149,42 @@ object WearRelay {
     }
 }
 
+/**
+ * Short vibration feedback for watch command taps/results (v4.0).
+ * Respects the system haptic-feedback setting; needs VIBRATE only.
+ * Tap = one short tick, success = two short ticks, failure = one
+ * longer buzz, so the result is feelable without looking.
+ */
+object WearHaptics {
+    private fun enabled(ctx: Context): Boolean = try {
+        android.provider.Settings.System.getInt(
+            ctx.contentResolver,
+            android.provider.Settings.System.HAPTIC_FEEDBACK_ENABLED, 1
+        ) != 0
+    } catch (e: Exception) { true }
+
+    private fun buzz(ctx: Context, pattern: LongArray) {
+        if (!enabled(ctx)) return
+        try {
+            val vibrator = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                (ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE)
+                    as? android.os.VibratorManager)?.defaultVibrator
+            } else {
+                @Suppress("DEPRECATION")
+                ctx.getSystemService(Context.VIBRATOR_SERVICE) as? android.os.Vibrator
+            } ?: return
+            if (!vibrator.hasVibrator()) return
+            vibrator.vibrate(
+                android.os.VibrationEffect.createWaveform(pattern, -1)
+            )
+        } catch (e: Exception) { /* haptics are best-effort */ }
+    }
+
+    fun tap(ctx: Context) = buzz(ctx, longArrayOf(0, 30))
+    fun success(ctx: Context) = buzz(ctx, longArrayOf(0, 35, 70, 35))
+    fun failure(ctx: Context) = buzz(ctx, longArrayOf(0, 140))
+}
+
 object WFmt {
     fun countdown(ms: Long): String {
         val total = (ms / 1000).coerceAtLeast(0)

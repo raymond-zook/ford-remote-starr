@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-feature android:name="android.hardware.type.watch" android:required="true" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Short tap/result vibration on command buttons (v4.0) -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <application android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher" android:label="Car Remote" android:theme="@style/Theme.CarRemoteWear" android:usesCleartextTraffic="false">
         <!-- Companion app: needs the phone app (same package/signing); not standalone. -->
         <meta-data android:name="com.google.android.wearable.standalone" android:value="false" />

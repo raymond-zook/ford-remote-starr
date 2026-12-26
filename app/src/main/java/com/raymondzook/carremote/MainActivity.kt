@@ -634,8 +634,9 @@ class MainActivity : Activity() {
                     "If Ford refuses, the result says so.\n" +
                     "• Commands go over mobile data to Ford, then to the car; confirmation can take up to ~90 seconds. " +
                     "You'll get a notification with the result, including from routines with the screen locked.\n" +
-                    "• State refreshes every time you open the app, on ⟳, and after commands. " +
-                    "No background polling — that protects your Ford account from lockouts.\n" +
+                    "• State refreshes every time you open the app, on ⟳, after commands, and " +
+                    "once an hour in the background (switchable in ⚙ Settings) — no more " +
+                    "frequent polling, which protects your Ford account from lockouts.\n" +
                     "• Widgets: long-press the home screen → Widgets → Car Remote (Escape, Mustang, Garage, Quick-start). " +
                     "Unsupported controls are hidden automatically.\n" +
                     "• Quick Settings tiles show each car's silhouette and state; tap starts, tap again while running extends. " +
@@ -664,10 +665,13 @@ class MainActivity : Activity() {
     }
 
     private fun send(v: Vehicle, command: String) {
-        // Gentle haptic tick on command taps (Raymond v3.2).
+        // Short vibration tick on every home-screen command tap
+        // (Start/Extend/Stop/Lock/Unlock all funnel through here;
+        // Unlock ticks when its confirm is accepted). v3.2 tick,
+        // made a touch more feelable in v4.0.
         // performHapticFeedback respects the system haptic setting.
         container.performHapticFeedback(
-            android.view.HapticFeedbackConstants.KEYBOARD_TAP
+            android.view.HapticFeedbackConstants.CONTEXT_CLICK
         )
         rings[v.vin]?.mode = RingView.Mode.SPINNING
         phaseTexts[v.vin]?.text = "Sending…"
